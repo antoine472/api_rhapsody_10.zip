@@ -69,10 +69,12 @@ public class OrganizeMonitoring {
 	private final IRPApplication app;
 	private final boolean dryRun;
 	private final IRPPackage monitoring;
-	/** Compte rendu, affiche a la fin. */
+	/** Compte rendu : chaque ligne est affichee tout de suite (progression visible meme en cas d'arret). */
 	private final List<String> report = new ArrayList<>();
+	/** Nombre d'elements laisses en place a cause d'une erreur Rhapsody. */
+	private int errors;
 
-	OrganizeMonitoring(IRPApplication app, IRPPackage monitoring, boolean dryRun) {
+	public OrganizeMonitoring(IRPApplication app, IRPPackage monitoring, boolean dryRun) {
 		this.app = app;
 		this.monitoring = monitoring;
 		this.dryRun = dryRun;
@@ -97,33 +99,94 @@ public class OrganizeMonitoring {
 			job.organize();
 			job.createMissingIndexes();
 			job.layoutHome();
+		} catch (RuntimeException e) {
+			// erreur imprevue : le compte rendu deja affiche montre ou le programme s'est arrete
+			job.log("ARRET : " + e);
+			job.errors++;
 		} finally {
 			if (!dry) closeUndoTransaction(app);
 		}
-		job.report.forEach(System.out::println);
+		System.out.println("== Termine : " + job.errors + " erreur(s). Relancer le programme reprend la ou il s'est arrete.");
+	}
+
+	/** Ajoute une ligne au compte rendu et l'affiche aussitot. */
+	void log(String line) {
+		report.add(line);
+		System.out.println(line);
+	}
+
+	/** Lignes du compte rendu (pour les tests). */
+	public List<String> report() {
+		return report;
+	}
+
+	/** Nombre d'erreurs Rhapsody rencontrees. */
+	public int errors() {
+		return errors;
 	}
 
 	// ------------------------------------------------------------ 1 et 2 : rangement
 
-	/** Cree les dossiers puis deplace les elements de la racine de Monitoring. */
-	void organize() {
+	/**
+	 * Cree les dossiers puis deplace les elements de la racine de Monitoring.
+	 * Une erreur Rhapsody sur un element est signalee et l'element laisse en place :
+	 * les suivants sont traites.
+	 */
+	public void organize() {
 		for (Move m : MonitoringPlan.moves()) {
-			IRPModelElement el = findChild(monitoring, m.name(), m.kind());
-			if (el == null) {
-				// absent de la racine : deja range (relance) ou supprime entre temps
-				report.add("  deja range ou absent : " + m.name());
-				continue;
+			try {
+				move(m);
+			} catch (RhapsodyRuntimeException e) {
+				log("  ERREUR sur '" + m.name() + "' : " + e.getMessage() + " (laisse en place)");
+				errors++;
 			}
-			IRPPackage target = folder(m.folder());
-			report.add("  deplace " + m.kind() + " '" + m.name() + "' -> " + m.folder());
-			if (dryRun) continue;
-			// le layout d'une vue la suit s'il est a la racine (lu avant le deplacement)
-			IRPTableLayout layout = el instanceof IRPTableView v ? v.getItsTableLayout() : null;
-			el.setOwner(target);
-			if (layout != null && isChildOfMonitoring(layout)) {
-				layout.setOwner(target);
-				report.add("      avec son layout '" + layout.getName() + "'");
-			}
+		}
+	}
+
+	/** Deplace un element du plan, avec le layout de la vue s'il est a la racine. */
+	private void move(Move m) {
+		IRPModelElement el = findChild(monitoring, m.name(), m.kind());
+		if (el == null) {
+			// absent de la racine : deja range (relance) ou supprime entre temps
+			log("  deja range ou absent : " + m.name());
+			if (m.kind() == Kind.VIEW) recoverLayout(m.name());
+			return;
+		}
+		IRPPackage target = folder(m.folder());
+		log("  deplace " + m.kind() + " '" + m.name() + "' -> " + m.folder());
+		if (dryRun) return;
+		// le layout d'une vue la suit s'il est a la racine (lu avant le deplacement) ;
+		// une vue sans layout (ex. Circuit diagrams) est deplacee seule
+		IRPTableLayout layout = el instanceof IRPTableView v ? layoutOf(v) : null;
+		el.setOwner(target);
+		if (layout != null && isChildOfMonitoring(layout)) {
+			layout.setOwner(target);
+			log("      avec son layout '" + layout.getName() + "'");
+		}
+	}
+
+	/**
+	 * Relance apres un arret : une vue deja rangee dont le layout est reste a la racine
+	 * retrouve son layout a cote d'elle.
+	 */
+	private void recoverLayout(String viewName) {
+		IRPModelElement view = findInPackage(monitoring, viewName, Kind.VIEW);
+		if (!(view instanceof IRPTableView v)) return;
+		IRPTableLayout layout = layoutOf(v);
+		if (layout == null || !isChildOfMonitoring(layout) || isChildOfMonitoring(view)) return;
+		log("      layout '" + layout.getName() + "' reste a la racine : range a cote de sa vue");
+		if (!dryRun) layout.setOwner(view.getOwner());
+	}
+
+	/**
+	 * Layout d'une vue, ou null. Rhapsody leve "Erreur non specifiee" au lieu de rendre
+	 * null quand la vue n'a pas de layout (cas de la vue Circuit diagrams du profil).
+	 */
+	public static IRPTableLayout layoutOf(IRPTableView view) {
+		try {
+			return view.getItsTableLayout();
+		} catch (RhapsodyRuntimeException e) {
+			return null;
 		}
 	}
 
@@ -138,7 +201,7 @@ public class OrganizeMonitoring {
 			if (next instanceof IRPPackage p) {
 				current = p;
 			} else {
-				report.add("  cree le dossier " + path);
+				log("  cree le dossier " + path);
 				if (dryRun) return null;
 				current = current.addNestedPackage(part);
 			}
@@ -149,33 +212,53 @@ public class OrganizeMonitoring {
 	// ------------------------------------------------------------ 3 et 4 : tables d'index
 
 	/** Cree les tables d'index manquantes et corrige les images des vignettes. */
-	void createMissingIndexes() {
+	public void createMissingIndexes() {
 		IRPTableView template = (IRPTableView) findRecursive(MonitoringPlan.TEMPLATE_VIEW, Kind.VIEW);
+		if (template == null) log("  ATTENTION vue modele introuvable : " + MonitoringPlan.TEMPLATE_VIEW);
 		for (DiagramIndex d : MonitoringPlan.DIAGRAM_INDEX_TABLES) {
-			IRPTableView view = (IRPTableView) findRecursive(d.view(), Kind.VIEW);
-			if (view == null && d.created()) {
-				report.add("  cree la table '" + d.view() + "' (type " + d.elementType() + ") dans "
-						+ MonitoringPlan.levelFolder(d.level()));
-				if (dryRun || template == null) continue;
-				view = createIndex(template, d);
-			} else if (view == null) {
-				report.add("  ATTENTION table introuvable : " + d.view());
-				continue;
-			}
-			if (d.image() != null) {
-				report.add("  image de '" + d.view() + "' : " + MonitoringPlan.IMAGE_DIR + d.image());
-				if (!dryRun) hyperLinkOf(view).setPropertyValue("General.Graphics.AssociatedImageFile",
-						MonitoringPlan.IMAGE_DIR + d.image());
+			try {
+				indexTable(template, d);
+			} catch (RhapsodyRuntimeException e) {
+				log("  ERREUR sur la table '" + d.view() + "' : " + e.getMessage());
+				errors++;
 			}
 		}
-		if (template == null) report.add("  ATTENTION vue modele introuvable : " + MonitoringPlan.TEMPLATE_VIEW);
+	}
+
+	/** Cree une table d'index si elle manque, puis fixe l'image de sa vignette. */
+	private void indexTable(IRPTableView template, DiagramIndex d) {
+		IRPTableView view = (IRPTableView) findRecursive(d.view(), Kind.VIEW);
+		if (view == null && d.created()) {
+			log("  cree la table '" + d.view() + "' (type " + d.elementType() + ") dans "
+					+ MonitoringPlan.levelFolder(d.level()));
+			if (dryRun || template == null) return;
+			view = createIndex(template, d);
+			if (view == null) return;
+		} else if (view == null) {
+			log("  ATTENTION table introuvable : " + d.view());
+			return;
+		}
+		if (d.image() != null) {
+			IRPHyperLink link = hyperLinkOf(view);
+			if (link == null) {
+				log("  ATTENTION '" + d.view() + "' n'a pas de vignette : image non modifiee");
+				return;
+			}
+			log("  image de '" + d.view() + "' : " + MonitoringPlan.IMAGE_DIR + d.image());
+			if (!dryRun) link.setPropertyValue("General.Graphics.AssociatedImageFile", MonitoringPlan.IMAGE_DIR + d.image());
+		}
 	}
 
 	/** Copie la vue modele et son layout, regle le type d'element et l'hyperlien. */
 	private IRPTableView createIndex(IRPTableView template, DiagramIndex d) {
 		IRPPackage target = folder(MonitoringPlan.levelFolder(d.level()));
+		IRPTableLayout templateLayout = layoutOf(template);
+		if (templateLayout == null) {
+			log("  ATTENTION la vue modele n'a pas de layout : '" + d.view() + "' non creee");
+			return null;
+		}
 		// layout : copie du modele, liste le New Term du diagramme
-		IRPTableLayout layout = (IRPTableLayout) template.getItsTableLayout().clone(d.layoutName(), target);
+		IRPTableLayout layout = (IRPTableLayout) templateLayout.clone(d.layoutName(), target);
 		IRPCollection types = app.createNewCollection();
 		types.setSize(1);
 		types.setString(1, d.elementType()); // collections Rhapsody : indices a partir de 1
@@ -195,17 +278,23 @@ public class OrganizeMonitoring {
 	// ------------------------------------------------------------ 5 : page Home
 
 	/** Place les vignettes des tables d'index, bande par bande. */
-	void layoutHome() {
+	public void layoutHome() {
 		IRPDiagram home = (IRPDiagram) findChild(monitoring, "Home", Kind.DIAGRAM);
 		if (home == null) {
-			report.add("  ATTENTION diagramme Home introuvable");
+			log("  ATTENTION diagramme Home introuvable");
 			return;
 		}
 		for (int band = 0; band < MonitoringPlan.LEVELS.length; band++) {
 			List<DiagramIndex> tables = MonitoringPlan.tablesOfBand(band);
 			List<Tile> tiles = MonitoringPlan.layoutBand(band, tables.size());
 			for (int i = 0; i < tables.size(); i++) {
-				placeTile(home, tables.get(i).view(), tiles.get(i));
+				try {
+					placeTile(home, tables.get(i).view(), tiles.get(i));
+				} catch (RhapsodyRuntimeException e) {
+					log("  ERREUR vignette '" + tables.get(i).view() + "' : " + e.getMessage()
+							+ " (a poser a la main : glisser son hyperlien sur la page Home)");
+					errors++;
+				}
 			}
 		}
 	}
@@ -217,12 +306,12 @@ public class OrganizeMonitoring {
 		IRPHyperLink link = view == null ? null : hyperLinkOf(view);
 		if (link == null) {
 			// en DRY, une table a creer n'existe pas encore
-			report.add("  vignette '" + viewName + "' -> " + where + (dryRun ? " (apres creation)" : " IMPOSSIBLE : pas d'hyperlien"));
+			log("  vignette '" + viewName + "' -> " + where + (dryRun ? " (apres creation)" : " IMPOSSIBLE : pas d'hyperlien"));
 			return;
 		}
 		IRPCollection nodes = home.getCorrespondingGraphicElements(link);
 		boolean exists = nodes != null && nodes.getCount() > 0;
-		report.add("  vignette '" + viewName + "' " + (exists ? "deplacee" : "posee") + " -> " + where);
+		log("  vignette '" + viewName + "' " + (exists ? "deplacee" : "posee") + " -> " + where);
 		if (dryRun) return;
 		if (!exists) {
 			home.addNewNodeForElement(link, t.x(), t.y(), t.w(), t.h());

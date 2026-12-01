@@ -53,9 +53,12 @@ public class UpdateAnalysisTables {
 
 	private final IRPPackage monitoring;
 	private final boolean dryRun;
+	/** Compte rendu : chaque ligne est affichee tout de suite (progression visible meme en cas d'arret). */
 	private final List<String> report = new ArrayList<>();
+	/** Nombre de tables laissees en l'etat a cause d'une erreur Rhapsody. */
+	private int errors;
 
-	UpdateAnalysisTables(IRPPackage monitoring, boolean dryRun) {
+	public UpdateAnalysisTables(IRPPackage monitoring, boolean dryRun) {
 		this.monitoring = monitoring;
 		this.dryRun = dryRun;
 	}
@@ -76,23 +79,58 @@ public class UpdateAnalysisTables {
 		System.out.println(dry ? "== DRY : aucune modification" : "== Modification du profil");
 		if (!dry) app.startUndoTransaction();
 		try {
-			for (TableUpdate t : AnalysisTablesPlan.TABLES) {
-				job.update(t);
-			}
-			job.updateFunctionQuery();
+			job.run();
+		} catch (RuntimeException e) {
+			// erreur imprevue : le compte rendu deja affiche montre ou le programme s'est arrete
+			job.log("ARRET : " + e);
+			job.errors++;
 		} finally {
 			if (!dry) closeUndoTransaction(app);
 		}
-		job.report.forEach(System.out::println);
+		System.out.println("== Termine : " + job.errors + " erreur(s). Relancer le programme reprend la ou il s'est arrete.");
+	}
+
+	/** Toutes les tables du plan, puis la sous-requete ; une erreur sur une table n'arrete pas les autres. */
+	public void run() {
+		for (TableUpdate t : AnalysisTablesPlan.TABLES) {
+			try {
+				update(t);
+			} catch (RhapsodyRuntimeException e) {
+				log("  ERREUR : " + e.getMessage() + " (la table '" + t.label() + "' est peut-etre a moitie mise a jour : relancer)");
+				errors++;
+			}
+		}
+		try {
+			updateFunctionQuery();
+		} catch (RhapsodyRuntimeException e) {
+			log("  ERREUR sous-requete : " + e.getMessage());
+			errors++;
+		}
+	}
+
+	/** Ajoute une ligne au compte rendu et l'affiche aussitot. */
+	void log(String line) {
+		report.add(line);
+		System.out.println(line);
+	}
+
+	/** Lignes du compte rendu (pour les tests). */
+	public List<String> report() {
+		return report;
+	}
+
+	/** Nombre d'erreurs Rhapsody rencontrees. */
+	public int errors() {
+		return errors;
 	}
 
 	/** Applique le plan a une table. */
 	void update(TableUpdate t) {
-		report.add("== " + t.label());
+		log("== " + t.label());
 		IRPTableView view = (IRPTableView) find(t.newView(), Kind.VIEW);
 		if (view == null) view = (IRPTableView) find(t.oldView(), Kind.VIEW);
 		if (view == null) {
-			report.add("  ATTENTION vue introuvable : " + t.oldView());
+			log("  ATTENTION vue introuvable : " + t.oldView());
 			return;
 		}
 		IRPTableLayout layout = t.cloneOf() != null ? copiedLayout(t, view) : ownLayout(t, view);
@@ -100,11 +138,11 @@ public class UpdateAnalysisTables {
 		rename(layout, t.newLayout());
 		rename(view, t.newView());
 		if (t.contextPattern() != null) {
-			report.add("  motif : " + t.contextPattern());
+			log("  motif : " + t.contextPattern());
 			if (!dryRun) layout.setPropertyValue(AnalysisTablesPlan.CONTEXT_PATTERN, t.contextPattern());
 		}
 		for (Map.Entry<Integer, String> c : t.columnNames().entrySet()) {
-			report.add("  colonne " + c.getKey() + " renommee '" + c.getValue() + "'");
+			log("  colonne " + c.getKey() + " renommee '" + c.getValue() + "'");
 			if (!dryRun) layout.setColumnName(c.getKey(), c.getValue());
 		}
 		for (Map.Entry<Integer, Getter> g : t.getters().entrySet()) {
@@ -115,10 +153,11 @@ public class UpdateAnalysisTables {
 
 	/** Layout actuel de la vue, s'il porte le nom attendu (ancien ou nouveau). */
 	private IRPTableLayout ownLayout(TableUpdate t, IRPTableView view) {
-		IRPTableLayout layout = view.getItsTableLayout();
+		// appel protege : une vue sans layout ne doit pas arreter le programme
+		IRPTableLayout layout = OrganizeMonitoring.layoutOf(view);
 		String name = layout == null ? null : layout.getName();
 		if (name == null || !(name.equals(t.oldLayout()) || name.equals(t.newLayout()))) {
-			report.add("  ATTENTION layout inattendu (" + name + ") : table non modifiee");
+			log("  ATTENTION layout inattendu (" + name + ") : table non modifiee");
 			return null;
 		}
 		return layout;
@@ -132,14 +171,14 @@ public class UpdateAnalysisTables {
 		IRPTableLayout copy = (IRPTableLayout) find(t.newLayout(), Kind.LAYOUT);
 		if (copy != null) return copy;
 		String refName = AnalysisTablesPlan.byBase(t.cloneOf()).newLayout();
-		report.add("  copie du layout " + refName + " -> " + t.newLayout());
+		log("  copie du layout " + refName + " -> " + t.newLayout());
 		IRPTableLayout ref = (IRPTableLayout) find(refName, Kind.LAYOUT);
 		if (dryRun) {
-			report.add("  (la suite porte sur la copie, creee hors DRY)");
+			log("  (la suite porte sur la copie, creee hors DRY)");
 			return null;
 		}
 		if (ref == null) {
-			report.add("  ATTENTION layout de reference introuvable : " + refName);
+			log("  ATTENTION layout de reference introuvable : " + refName);
 			return null;
 		}
 		copy = (IRPTableLayout) ref.clone(t.newLayout(), view.getOwner());
@@ -154,7 +193,7 @@ public class UpdateAnalysisTables {
 		IRPModelElement nok = monitoring.findNestedElement(MonitoringPlan.NOK, "Package");
 		if (old != null && nok != null) {
 			old.setOwner(nok);
-			report.add("  ancien layout " + t.replacedLayout() + " range dans NOK");
+			log("  ancien layout " + t.replacedLayout() + " range dans NOK");
 		}
 		return copy;
 	}
@@ -163,11 +202,11 @@ public class UpdateAnalysisTables {
 	private void setGetter(IRPTableLayout layout, int index, Getter g) {
 		String header = layout.getColumnName(index);
 		if (header == null || !header.trim().equalsIgnoreCase(g.header().trim())) {
-			report.add("  ATTENTION colonne " + index + " = '" + header + "', attendu '" + g.header()
+			log("  ATTENTION colonne " + index + " = '" + header + "', attendu '" + g.header()
 					+ "' : getter non modifie");
 			return;
 		}
-		report.add("  getter colonne " + index + " '" + g.header() + "' (" + g.cellType() + ")");
+		log("  getter colonne " + index + " '" + g.header() + "' (" + g.cellType() + ")");
 		if (dryRun) return;
 		layout.setColumnImplementationCellType(index, g.cellType());
 		layout.setColumnImplementationImports(index, AnalysisTablesPlan.IMPORTS);
@@ -181,7 +220,7 @@ public class UpdateAnalysisTables {
 			IRPModelElement oldView = find(OLD_LOGICAL_ICD_TILE_VIEW, Kind.VIEW);
 			link = oldView == null ? null : OrganizeMonitoring.hyperLinkOf(oldView);
 			if (link != null) {
-				report.add("  vignette reprise de " + OLD_LOGICAL_ICD_TILE_VIEW + " (ancien profil)");
+				log("  vignette reprise de " + OLD_LOGICAL_ICD_TILE_VIEW + " (ancien profil)");
 				if (!dryRun) {
 					link.setOwner(view);
 					link.setTarget(view);
@@ -189,32 +228,32 @@ public class UpdateAnalysisTables {
 			}
 		}
 		if (link == null) {
-			report.add("  ATTENTION pas de vignette pour cette table");
+			log("  ATTENTION pas de vignette pour cette table");
 			return;
 		}
-		report.add("  vignette : texte '" + t.label() + "'");
+		log("  vignette : texte '" + t.label() + "'");
 		if (!dryRun) link.setDisplayOption(HYPNameType.RP_HYP_FREETEXT, t.label());
 	}
 
 	/** Sous-requete des fonctions : renommee, motif SafranML v2. */
 	void updateFunctionQuery() {
-		report.add("== Sous-requete " + AnalysisTablesPlan.FUNCTION_QUERY_OLD);
+		log("== Sous-requete " + AnalysisTablesPlan.FUNCTION_QUERY_OLD);
 		String newName = AnalysisTablesPlan.FUNCTION_QUERY_OLD + AnalysisTablesPlan.LAYOUT_SUFFIX;
 		IRPModelElement query = find(newName, Kind.LAYOUT);
 		if (query == null) query = find(AnalysisTablesPlan.FUNCTION_QUERY_OLD, Kind.LAYOUT);
 		if (query == null) {
-			report.add("  ATTENTION sous-requete introuvable");
+			log("  ATTENTION sous-requete introuvable");
 			return;
 		}
 		rename(query, newName);
-		report.add("  motif : " + AnalysisTablesPlan.FUNCTION_QUERY_PATTERN);
+		log("  motif : " + AnalysisTablesPlan.FUNCTION_QUERY_PATTERN);
 		if (!dryRun) query.setPropertyValue(AnalysisTablesPlan.QUERY_CONTEXT_PATTERN,
 				AnalysisTablesPlan.FUNCTION_QUERY_PATTERN);
 	}
 
 	private void rename(IRPModelElement e, String name) {
 		if (name.equals(e.getName())) return;
-		report.add("  renomme '" + e.getName() + "' -> '" + name + "'");
+		log("  renomme '" + e.getName() + "' -> '" + name + "'");
 		if (!dryRun) e.setName(name);
 	}
 
