@@ -3,7 +3,7 @@ api_rhapsody_10.0.3.zip
 
 ## Version
 
-- Profil SafranArchitectureProfile : [v2026-11-24](SafranArchitectureProfile/v2026-11-24.txt) (changements, builds, actions à faire dans Rhapsody)
+- Profil SafranArchitectureProfile : [v2026-12-01](SafranArchitectureProfile/v2026-12-01.txt) (changements, builds, actions à faire dans Rhapsody)
 - Builds : `safran_app.jar` et `safran_listener.jar` en version `20261124_17-00`, à reconstruire dans Eclipse
 
 ## Documentation

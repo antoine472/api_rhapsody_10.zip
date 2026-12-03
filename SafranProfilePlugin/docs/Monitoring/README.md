@@ -1,6 +1,6 @@
 # Package Monitoring : page Home, page Analysis Tables et boutons de la barre d'outils
 
-Version du profil : [v2026-11-24](../../../SafranArchitectureProfile/v2026-11-24.txt).
+Version du profil : [v2026-12-01](../../../SafranArchitectureProfile/v2026-12-01.txt).
 
 Le package `Monitoring` du profil SafranArchitectureProfile contient la page **Home**, la page **Analysis Tables** et les tables (layouts et vues) qu'elles ouvrent. Ce document décrit :
 

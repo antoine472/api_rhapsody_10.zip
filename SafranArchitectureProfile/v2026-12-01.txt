@@ -1,0 +1,56 @@
+SafranArchitectureProfile - version v2026-12-01
+=================================================
+
+Baseline du profil du 01/12/2026, fusionnee dans le depot le 03/12/2026.
+
+Builds
+------
+- safran_app.jar (SafranProfilePlugin) : BUILD_VERSION 20261124_17-00
+  Celui de SafranArchitectureProfile_EXE a ete construit le 03/12/2026 : boutons
+  Open Analysis Tables / Open Tool Documentation et correctif Return home compris.
+- safran_listener.jar (SafranProfileListener) : BUILD_VERSION 20261124_17-00
+  A reconstruire dans Eclipse si besoin (build_safran_listener.jardesc).
+
+Changements depuis v2026-11-24
+------------------------------
+03/12/2026
+- Page Home en matrice Viewpoints x Views (programme OrganizeMonitoring) :
+  - fond (en-tetes, cellules) et une vignette par table d'index, images dans
+    Icons\Home\Grid, libelles dans les images : plus de texte qui se chevauche
+  - Operational Flowchart sans vignette pour le moment (table conservee)
+  - Functional Chain : un seul chemin fonctionnel, de la boite en bas a gauche
+    a la derniere boite a droite
+  - la matrice prend la largeur des bandes du profil (x de 6 a 1055) ; la colonne
+    de droite (Tool Documentation, Check Model, Analysis Tables) n'est pas touchee
+- Tool Documentation : nouvelle adresse (SharePoint Safran System Factory,
+  Support Rhapsody Profile V2), lue aussi par le bouton Open Tool Documentation
+- Page Analysis Tables (programme UpdateAnalysisTables) : chaque lien ouvre la
+  table mise a jour ; Operational ICD ouvrait encore l'ancienne vue
+  Operational ICD View du dossier TBD
+- Return home : page Home retrouvee par son GUID a chaque clic (plus d'erreur
+  "Rhapsody object deleted" apres un rechargement du profil)
+
+01/12/2026 (baseline)
+- Profil enregistre avec Rhapsody 10.0.3
+- OrganizeMonitoring passe sur le profil : dossiers OK, NOK et TBD, 9 tables
+  d'index creees (22 types de diagrammes couverts)
+- OrganizeMonitoring et UpdateAnalysisTables : une table sans layout ou une erreur
+  Rhapsody est signalee dans la console sans arreter le programme
+- Document d'architecture du SafranChecker (SafranProfileChecker\docs)
+
+A faire dans Rhapsody apres mise a jour
+---------------------------------------
+1. Ouvrir le profil, lancer OrganizeMonitoring (Run As, Java Application, d'abord
+   avec l'argument DRY, puis sans argument). Les images de la page Home sont lues
+   dans Icons\Home\Grid a cote du .rpyx ; si le profil est ouvert depuis le bac a
+   sable RMM, donner en argument le chemin de ce dossier dans le clone GitHub.
+2. Lancer UpdateAnalysisTables de la meme facon (DRY, puis sans argument).
+3. Enregistrer le profil.
+4. Redemarrer Rhapsody pour charger safran_app.jar (deja a jour dans
+   SafranArchitectureProfile_EXE) ; reconstruire safran_listener.jar si besoin.
+
+Tests (sans Rhapsody)
+---------------------
+- SafranProfilePlugin : 338 OK, 58 KO (tests qui demandent Rhapsody)
+- getters des tables Monitoring : 61 OK
+- SafranProfileListener : 134 OK, 1 KO (connu)
