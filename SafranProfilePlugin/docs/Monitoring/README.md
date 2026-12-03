@@ -95,7 +95,7 @@ Tables d'index créées si elles manquent : Environment, Operational Flowchart, 
 
 Vignette **Tool Documentation** : son hyperlien reçoit la nouvelle adresse de la page de documentation (voir section 1). Le bouton Open Tool Documentation lit cette adresse, il suit sans autre changement.
 
-Plan : `MonitoringPlan`. Tests : `test.unittest.MonitoringPlanTest` (images présentes, à la taille des vignettes, chaque vignette dans une seule cellule, sans chevauchement) et `test.unittest.OrganizeMonitoringTest` (Rhapsody simulé : ordre fond puis vignettes, colonne de droite intacte, rien de modifié si une image manque, adresse de la documentation).
+Plan : `MonitoringPlan`. La matrice prend la largeur des bandes de la page Home du profil (baseline du 01/12/2026 : x de 6 à 1055, colonne de droite de 1055 à 1325). Tests : `test.unittest.MonitoringPlanTest` (images présentes, à la taille des vignettes, chaque vignette dans une seule cellule, sans chevauchement ; géométrie lue dans le profil : la matrice couvre les anciennes bandes et s'arrête à la colonne de droite) et `test.unittest.OrganizeMonitoringTest` (Rhapsody simulé : ordre fond puis vignettes, colonne de droite intacte, rien de modifié si une image manque, adresse de la documentation).
 
 ### 2.2 UpdateAnalysisTables : tables de la page Analysis Tables
 

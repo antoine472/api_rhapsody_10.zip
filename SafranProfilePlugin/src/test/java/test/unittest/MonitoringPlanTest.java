@@ -1,7 +1,6 @@
 package test.unittest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.image.BufferedImage;
@@ -44,8 +43,15 @@ public class MonitoringPlanTest {
 			.resolve("SafranArchitectureProfile_rpy/SafranArchitectureProfile.sbsx");
 	private static final Path IMAGES = PROFILE_DIR.resolve(MonitoringPlan.HOME_IMAGE_DIR);
 
-	/** Debut de la colonne de droite de la page Home (Tool Documentation, Check Model...). */
-	private static final int RIGHT_COLUMN_X = 966;
+	/** Page Home du profil. */
+	private static final String HOME_GUID = "GUID 21770c96-9bc3-4fe9-b489-f18e40cfd25e";
+
+	/** Couleur du fond gris de la colonne de droite de la page Home. */
+	private static final String RIGHT_PANEL_FILL = "230,230,230";
+
+	/** Forme libre (rectangle) de la page Home : bornes en coordonnees du diagramme et couleur de fond. */
+	private record Shape(double x0, double y0, double x1, double y1, String fill) {
+	}
 
 	/** Metaclasses de base des New Terms de diagramme (les matrices ne sont pas des diagrammes). */
 	private static final Set<String> DIAGRAM_BASES = Set.of("ObjectModelDiagram", "StructureDiagram",
@@ -95,12 +101,13 @@ public class MonitoringPlanTest {
 	}
 
 	@Test
-	void existingIndexTablesAndTemplateArePresent() throws IOException {
+	void everyIndexTableAndTheTemplateArePresent() throws IOException {
 		Set<String> views = names(profile(), "ITableInstance");
 		assertTrue(views.contains(MonitoringPlan.TEMPLATE_VIEW));
+		// profil du depot (baseline du 01/12/2026) : OrganizeMonitoring y a deja cree les 9 tables
+		// manquantes ; relance, le programme ne recree rien
 		for (DiagramIndex d : MonitoringPlan.DIAGRAM_INDEX_TABLES) {
-			// une table a creer n'existe pas encore ; une table existante doit exister
-			assertEquals(!d.created(), views.contains(d.view()), d.view());
+			assertTrue(views.contains(d.view()), "table d'index absente : " + d.view());
 		}
 	}
 
@@ -134,11 +141,10 @@ public class MonitoringPlanTest {
 	}
 
 	@Test
-	void backgroundFitsTheMatrixLeftOfTheRightColumn() throws IOException {
+	void backgroundHasTheSizeOfTheMatrix() throws IOException {
 		BufferedImage bg = image(MonitoringPlan.HOME_BACKGROUND);
 		assertEquals(MonitoringPlan.MATRIX_W, bg.getWidth());
 		assertEquals(MonitoringPlan.MATRIX_H, bg.getHeight());
-		assertTrue(MonitoringPlan.MATRIX_X + MonitoringPlan.MATRIX_W <= RIGHT_COLUMN_X);
 	}
 
 	@Test
@@ -208,10 +214,76 @@ public class MonitoringPlanTest {
 	}
 
 	@Test
-	void newLayoutNamesAreFree() throws IOException {
+	void createdTablesHaveTheirPlannedLayout() throws IOException {
 		Set<String> layouts = names(profile(), "ITableLayout");
 		for (DiagramIndex d : MonitoringPlan.DIAGRAM_INDEX_TABLES) {
-			if (d.created()) assertFalse(layouts.contains(d.layoutName()), d.layoutName());
+			if (d.created()) assertTrue(layouts.contains(d.layoutName()), "layout absent : " + d.layoutName());
+		}
+	}
+
+	/**
+	 * Formes libres de la page Home, lues dans le profil : bornes calculees avec la matrice
+	 * de transformation de chaque forme (x' = a.x + c.y + e, y' = b.x + d.y + f).
+	 */
+	private static List<Shape> homeShapes(String text) {
+		// diagramme Home : bloc CGIClassChart qui porte son GUID au debut
+		List<Integer> starts = new ArrayList<>();
+		Matcher chart = Pattern.compile("<CGIClassChart type=\"e\">").matcher(text);
+		while (chart.find()) starts.add(chart.start());
+		String block = null;
+		for (int i = 0; i < starts.size() && block == null; i++) {
+			int from = starts.get(i);
+			int to = i + 1 < starts.size() ? starts.get(i + 1) : text.length();
+			if (text.substring(from, Math.min(to, from + 3000)).contains(HOME_GUID)) block = text.substring(from, to);
+		}
+		assertTrue(block != null, "page Home absente du profil");
+		List<Shape> shapes = new ArrayList<>();
+		Matcher shape = Pattern.compile("<CGIFreeShape type=\"e\">(.*?)</CGIFreeShape>", Pattern.DOTALL).matcher(block);
+		while (shape.find()) {
+			String body = shape.group(1);
+			Matcher tr = Pattern.compile("<m_transform type=\"a\">([^<]*)</m_transform>").matcher(body);
+			Matcher pts = Pattern.compile("<m_points type=\"a\">([^<]*)</m_points>").matcher(body);
+			Matcher fill = Pattern.compile("<_Name type=\"a\">Fill.FillColor</_Name>\\s*<_Value type=\"a\">([^<]*)</_Value>")
+					.matcher(body);
+			if (!tr.find() || !pts.find()) continue;
+			double[] m = numbers(tr.group(1));
+			double[] p = numbers(pts.group(1));
+			double x0 = Double.MAX_VALUE, y0 = Double.MAX_VALUE, x1 = -Double.MAX_VALUE, y1 = -Double.MAX_VALUE;
+			// p[0] : nombre de points, puis x et y de chaque point
+			for (int i = 1; i + 1 < p.length; i += 2) {
+				double x = m[0] * p[i] + m[2] * p[i + 1] + m[4];
+				double y = m[1] * p[i] + m[3] * p[i + 1] + m[5];
+				x0 = Math.min(x0, x);
+				y0 = Math.min(y0, y);
+				x1 = Math.max(x1, x);
+				y1 = Math.max(y1, y);
+			}
+			shapes.add(new Shape(x0, y0, x1, y1, fill.find() ? fill.group(1).trim() : null));
+		}
+		return shapes;
+	}
+
+	private static double[] numbers(String text) {
+		String[] parts = text.trim().split("\\s+");
+		double[] values = new double[parts.length];
+		for (int i = 0; i < parts.length; i++) values[i] = Double.parseDouble(parts[i]);
+		return values;
+	}
+
+	@Test
+	void matrixCoversTheOldBandsAndStopsAtTheRightColumn() throws IOException {
+		List<Shape> shapes = homeShapes(profile());
+		List<Shape> panels = shapes.stream().filter(sh -> RIGHT_PANEL_FILL.equals(sh.fill())).collect(Collectors.toList());
+		assertEquals(1, panels.size(), "fond gris de la colonne de droite : " + panels);
+		int right = MonitoringPlan.MATRIX_X + MonitoringPlan.MATRIX_W;
+		// le fond de la matrice s'arrete ou commence la colonne de droite
+		assertTrue(Math.abs(right - panels.get(0).x0()) <= 1, "matrice " + right + " / colonne de droite " + panels.get(0).x0());
+		// les bandes et leurs titres sont sous le fond : le programme les retire, sinon le fond les cache
+		for (Shape sh : shapes) {
+			if (sh == panels.get(0)) continue;
+			assertTrue(sh.x0() >= MonitoringPlan.MATRIX_X - 2 && sh.y0() >= MonitoringPlan.MATRIX_Y - 2
+					&& sh.x1() <= right + 2 && sh.y1() <= MonitoringPlan.MATRIX_Y + MonitoringPlan.MATRIX_H + 2,
+					"forme hors de la matrice : " + sh);
 		}
 	}
 }

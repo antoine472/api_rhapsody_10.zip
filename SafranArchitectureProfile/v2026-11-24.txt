@@ -4,12 +4,27 @@ SafranArchitectureProfile - version v2026-11-24
 Builds
 ------
 - safran_app.jar (SafranProfilePlugin) : BUILD_VERSION 20261124_17-00
+  Celui de SafranArchitectureProfile_EXE a ete construit le 03/12/2026 (baseline du
+  01/12) : boutons Open Analysis Tables / Open Tool Documentation et correctif Return home.
 - safran_listener.jar (SafranProfileListener) : BUILD_VERSION 20261124_17-00
-  A reconstruire dans Eclipse (build_safran_app.jardesc, build_safran_listener.jardesc).
-  Le safran_app.jar present dans SafranArchitectureProfile_EXE est plus ancien.
+  A reconstruire dans Eclipse si besoin (build_safran_listener.jardesc).
 
 Changements depuis v2026-10-02
 ------------------------------
+03/12/2026
+- Fusion de la baseline du 01/12 (profil enregistre avec Rhapsody 10.0.3) :
+  OrganizeMonitoring deja passe sur le profil (dossiers OK, NOK, TBD, 9 tables
+  d'index creees), safran_app.jar du 03/12, document d'architecture du
+  SafranChecker (SafranProfileChecker\docs)
+- Page Home en matrice Viewpoints x Views (programme OrganizeMonitoring) : fond et
+  vignettes dans Icons\Home\Grid, libelles dans les images ; Operational Flowchart
+  sans vignette pour le moment ; Functional Chain : un seul chemin fonctionnel.
+  La matrice prend la largeur des bandes du profil (x de 6 a 1055)
+- Tool Documentation : nouvelle adresse (SharePoint, Support Rhapsody Profile V2)
+- Page Analysis Tables : chaque lien ouvre la table mise a jour (Operational ICD
+  ouvrait encore l'ancienne vue Operational ICD View du dossier TBD)
+- Return home : page Home retrouvee par son GUID a chaque clic
+
 24/11/2026
 - Icone du bouton Return home : maison des Fluent Emoji de Microsoft, style Flat
   (licence MIT, voir Icons\LICENSE-fluentui-emoji.txt)
@@ -49,11 +64,14 @@ A faire dans Rhapsody apres mise a jour
 ---------------------------------------
 1. Ouvrir le profil, lancer OrganizeMonitoring puis UpdateAnalysisTables
    (Run As, Java Application, d'abord avec l'argument DRY), enregistrer le profil.
-2. Reconstruire safran_app.jar et safran_listener.jar, redemarrer Rhapsody
-   pour charger les nouveaux boutons.
+   OrganizeMonitoring lit les images de la page Home dans Icons\Home\Grid a cote du
+   .rpyx ; si le profil est ouvert depuis le bac a sable RMM, donner en argument le
+   chemin de ce dossier dans le clone GitHub.
+2. Redemarrer Rhapsody pour charger safran_app.jar (deja a jour dans
+   SafranArchitectureProfile_EXE) ; reconstruire safran_listener.jar si besoin.
 
 Tests (sans Rhapsody)
 ---------------------
-- SafranProfilePlugin : 317 OK, 58 KO (tests qui demandent Rhapsody)
+- SafranProfilePlugin : 338 OK, 58 KO (tests qui demandent Rhapsody)
 - getters des tables Monitoring : 61 OK
 - SafranProfileListener : 134 OK, 1 KO (connu)

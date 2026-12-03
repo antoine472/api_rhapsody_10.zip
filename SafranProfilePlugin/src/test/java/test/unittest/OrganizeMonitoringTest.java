@@ -299,15 +299,17 @@ public class OrganizeMonitoringTest {
 			}
 			nested(operational, views.toArray());
 			// contenu actuel de la page
-			domainTile = graphic(links.get("Domain Diagram"), 221, 63, 122, 87);
-			flowchartTile = graphic(links.get("Operational Flowchart diagrams"), 600, 80, 123, 100);
-			band = graphic(null, 6, 5, 960, 213);
+			// geometrie de la page Home du profil (baseline du 01/12/2026) : bandes de x = 6 a 1055,
+			// colonne de droite de 1055 a 1325
+			domainTile = graphic(links.get("Domain Diagram"), 153, 81, 122, 100);
+			flowchartTile = graphic(links.get("Operational Flowchart diagrams"), 833, 81, 122, 100);
+			band = graphic(null, 6, 5, 1049, 213);
 			bandTitle = graphic(null, 327, 5, 265, 35);
-			rightPanel = graphic(null, 966, 5, 179, 852);
+			rightPanel = graphic(null, 1055, 5, 270, 852);
 			// fond gris de la colonne de droite dont la position serait mal lue (dans la matrice) : garde grace a sa couleur
 			rightPanelMisread = graphic(null, 6, 5, 179, 852);
 			when(rightPanelMisread.getPropertyValue("Format.Rectangle.Fill.FillColor")).thenReturn("230,230,230");
-			documentationTile = graphic(hyperLink(OpenToolDocumentation.DOCUMENTATION_LINK_GUID), 995, 113, 115, 115);
+			documentationTile = graphic(hyperLink(OpenToolDocumentation.DOCUMENTATION_LINK_GUID), 1120, 30, 158, 165);
 			unknownShape = graphic(null);
 			IRPCollection all = coll(domainTile, flowchartTile, band, bandTitle, rightPanel, rightPanelMisread,
 					documentationTile, unknownShape);
@@ -392,7 +394,9 @@ public class OrganizeMonitoringTest {
 		verify(f.home, never()).addNewNodeForElement(any(), anyInt(), anyInt(), anyInt(), anyInt());
 		assertTrue(job.report().contains(
 				"  page Home : 2 vignette(s) de table d'index et 2 element(s) de decor retires"), job.report().toString());
-		assertTrue(job.report().contains("  vignette 'Domain Diagram' -> 145,103 97x99"), job.report().toString());
+		HomeTile domain = MonitoringPlan.homeTileOf("Domain Diagram");
+		assertTrue(job.report().contains("  vignette 'Domain Diagram' -> " + domain.x() + "," + domain.y() + " "
+				+ domain.w() + "x" + domain.h()), job.report().toString());
 	}
 
 	// ------------------------------------------------------------------ Tool Documentation
