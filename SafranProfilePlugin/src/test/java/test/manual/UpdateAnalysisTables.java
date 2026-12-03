@@ -32,7 +32,9 @@ import test.manual.MonitoringPlan.Kind;
  *   <li>motif de contexte, noms de colonnes et getters du plan ; un getter n'est remplace
  *       que si la colonne porte bien le nom attendu ;</li>
  *   <li>vignette : texte libre egal au texte actuel (le renommage de la vue ne le change pas).
- *       La vignette Logical ICD, qui ouvrait une table de l'ancien profil, ouvre la nouvelle.</li>
+ *       Son lien doit ouvrir la table mise a jour : il est redirige s'il ouvre une autre vue
+ *       (cas de Operational ICD, qui ouvrait l'ancienne vue "Operational ICD View" du dossier
+ *       TBD, et de Logical ICD, dont la vignette est reprise d'une table de l'ancien profil).</li>
  * </ol>
  * <p>Puis la sous-requete FunctionQuery (fonctions de la table Function covered by Use Case)
  * est renommee et son motif corrige.</p>
@@ -213,7 +215,10 @@ public class UpdateAnalysisTables {
 		layout.setColumnImplementationGetterCode(index, g.code());
 	}
 
-	/** Vignette de la table : texte libre fixe, et pour Logical ICD reprise de l'ancienne vignette. */
+	/**
+	 * Vignette de la table : son lien ouvre la table mise a jour, son texte libre est fixe.
+	 * Pour Logical ICD, la vignette est reprise de l'ancienne table.
+	 */
 	private void tile(TableUpdate t, IRPTableView view) {
 		IRPHyperLink link = OrganizeMonitoring.hyperLinkOf(view);
 		if (link == null && "LogicalICD".equals(t.base())) {
@@ -221,18 +226,36 @@ public class UpdateAnalysisTables {
 			link = oldView == null ? null : OrganizeMonitoring.hyperLinkOf(oldView);
 			if (link != null) {
 				log("  vignette reprise de " + OLD_LOGICAL_ICD_TILE_VIEW + " (ancien profil)");
-				if (!dryRun) {
-					link.setOwner(view);
-					link.setTarget(view);
-				}
+				if (!dryRun) link.setOwner(view);
 			}
 		}
 		if (link == null) {
 			log("  ATTENTION pas de vignette pour cette table");
 			return;
 		}
+		openUpdatedTable(link, view, t.newView());
 		log("  vignette : texte '" + t.label() + "'");
 		if (!dryRun) link.setDisplayOption(HYPNameType.RP_HYP_FREETEXT, t.label());
+	}
+
+	/**
+	 * Redirige le lien de la vignette vers la table mise a jour s'il ouvre une autre vue
+	 * (comparaison par GUID : deux objets Java peuvent designer le meme element).
+	 */
+	private void openUpdatedTable(IRPHyperLink link, IRPTableView view, String viewName) {
+		IRPModelElement target = targetOf(link);
+		if (target != null && view.getGUID().equals(target.getGUID())) return;
+		log("  lien : ouvrait " + (target == null ? "(rien)" : "'" + target.getName() + "'") + ", ouvre '" + viewName + "'");
+		if (!dryRun) link.setTarget(view);
+	}
+
+	/** Cible d'un hyperlien, ou null (adresse web, cible supprimee). */
+	private static IRPModelElement targetOf(IRPHyperLink link) {
+		try {
+			return link.getTarget();
+		} catch (RhapsodyRuntimeException e) {
+			return null;
+		}
 	}
 
 	/** Sous-requete des fonctions : renommee, motif SafranML v2. */

@@ -3,6 +3,7 @@ package test.unittest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -26,13 +27,14 @@ import com.telelogic.rhapsody.core.IRPClass;
 import com.telelogic.rhapsody.core.IRPDiagram;
 import com.telelogic.rhapsody.core.IRPHyperLink;
 import com.telelogic.rhapsody.core.IRPProject;
+import com.telelogic.rhapsody.core.RhapsodyRuntimeException;
 
 import tools.OpenAnalysisTables;
 import tools.OpenToolDocumentation;
 import tools.ReturnHome;
 
 /**
- * Boutons de la barre d'outils Open Analysis Tables et Open Tool Documentation :
+ * Boutons de la barre d'outils Return home, Open Analysis Tables et Open Tool Documentation :
  * comportement (Rhapsody simule par Mockito) et declaration dans le .hep et le profil.
  */
 public class ToolbarButtonsTest {
@@ -65,6 +67,37 @@ public class ToolbarButtonsTest {
 		String url() {
 			return documentationUrl();
 		}
+	}
+
+	// ------------------------------------------------------------------ Return home
+
+	@Test
+	void returnHomeStillWorksAfterTheProfileIsReloaded() {
+		IRPApplication app = mock(IRPApplication.class);
+		IRPProject project = mock(IRPProject.class);
+		when(app.activeProject()).thenReturn(project);
+		// Chargement du plugin : la page Home du moment
+		IRPDiagram before = mock(IRPDiagram.class);
+		when(project.findElementByGUID(ReturnHome.HOME_PAGE_GUID)).thenReturn(before);
+		ReturnHome tool = new ReturnHome(app);
+		// Profil recharge : l'ancien objet est detruit (erreur du log), un nouvel objet le remplace
+		doThrow(new RhapsodyRuntimeException("Rhapsody object deleted")).when(before).openDiagram();
+		IRPDiagram after = mock(IRPDiagram.class);
+		when(project.findElementByGUID(ReturnHome.HOME_PAGE_GUID)).thenReturn(after);
+
+		tool.execute();
+
+		verify(after).openDiagram();
+		verify(before, never()).openDiagram();
+	}
+
+	@Test
+	void returnHomeWithoutTheHomePageDoesNothing() {
+		// page absente, ou element d'une autre nature sous ce GUID : pas d'exception
+		new ReturnHome(appWith(ReturnHome.HOME_PAGE_GUID, null)).execute();
+		IRPClass notADiagram = mock(IRPClass.class);
+		new ReturnHome(appWith(ReturnHome.HOME_PAGE_GUID, notADiagram)).execute();
+		verify(notADiagram, never()).getName();
 	}
 
 	// ------------------------------------------------------------------ Analysis Tables
@@ -115,6 +148,10 @@ public class ToolbarButtonsTest {
 	void guidsDesignateTheAnalysisTablesPageAndTheDocumentationLink() throws IOException {
 		String text = new String(Files.readAllBytes(PROFILE_RPY.resolve("SafranArchitectureProfile.sbsx")),
 				StandardCharsets.UTF_8);
+		assertTrue(Pattern.compile("<IDiagram type=\"e\">\\s*<_id type=\"a\">"
+				+ Pattern.quote(ReturnHome.HOME_PAGE_GUID)
+				+ "</_id>(?:(?!</IDiagram>).)*?<_name type=\"a\">Home</_name>", Pattern.DOTALL)
+				.matcher(text).find(), "GUID de la page Home");
 		assertTrue(Pattern.compile("<IDiagram type=\"e\">\\s*<_id type=\"a\">"
 				+ Pattern.quote(OpenAnalysisTables.ANALYSIS_TABLES_GUID)
 				+ "</_id>(?:(?!</IDiagram>).)*?<_name type=\"a\">Analysis Tables</_name>", Pattern.DOTALL)

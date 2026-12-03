@@ -4,9 +4,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Plan de rangement du package Monitoring et d'alignement de la page Home.
- * Donnees pures et calcul de placement : aucune dependance a Rhapsody, ce qui
+ * Plan de rangement du package Monitoring, de la page Home et de la vignette
+ * Tool Documentation. Donnees pures : aucune dependance a Rhapsody, ce qui
  * permet de tester le plan sans Rhapsody (voir MonitoringPlanTest).
+ *
+ * <p><b>Page Home</b> : matrice Viewpoints (Operational, Functional, Logical,
+ * Technical) x Views (Static Elements and Breakdowns, Interactions and Interfaces,
+ * States, Activities and Sequences), d'apres la grille de la methode. Une image de
+ * fond porte les en-tetes et les cellules ; chaque table d'index y a une vignette
+ * (pictogramme et libelle dans l'image). Images dans Icons/Home/Grid du profil.</p>
  *
  * <p><b>Rangement</b> (decide d'apres un controle statique des tables du profil) :</p>
  * <ul>
@@ -40,9 +46,6 @@ public final class MonitoringPlan {
 	public static final String ANALYSIS_PAGE = "Analysis Tables Page";
 	public static final String OTHER_TABLES = "Other Tables";
 
-	/** Dossier des images de la page Home, relatif au dossier _rpy du profil. */
-	public static final String IMAGE_DIR = "..\\Icons\\Home\\";
-
 	/** Vue modele des nouvelles tables : colonnes generiques "Owner" et "Name". */
 	public static final String TEMPLATE_VIEW = "Logical Sequence diagrams";
 
@@ -54,16 +57,14 @@ public final class MonitoringPlan {
 	}
 
 	/**
-	 * Table d'index d'un type de diagramme, posee comme vignette sur la page Home.
+	 * Table d'index d'un type de diagramme (sa vignette sur la page Home est decrite par HOME_TILES).
 	 *
-	 * @param level       dossier de niveau ("A - Operational"...) et bande de la page Home
-	 * @param view        nom de la vue de table (et texte de la vignette)
+	 * @param level       dossier de niveau ("A - Operational"...)
+	 * @param view        nom de la vue de table
 	 * @param elementType libelle du New Term liste par la table
-	 * @param image       image de la vignette (nom de fichier dans Icons/Home),
-	 *                    null pour garder l'image actuelle
 	 * @param created     true si la table n'existe pas encore et doit etre creee
 	 */
-	public record DiagramIndex(String level, String view, String elementType, String image, boolean created) {
+	public record DiagramIndex(String level, String view, String elementType, boolean created) {
 
 		/** Nom du layout cree pour une nouvelle table : libelle sans espaces + "Layout". */
 		public String layoutName() {
@@ -71,50 +72,39 @@ public final class MonitoringPlan {
 		}
 	}
 
-	/** Bandes de la page Home, dans l'ordre vertical. */
+	/** Niveaux d'architecture : un dossier de Diagram Indexes par niveau. */
 	public static final String[] LEVELS = {
 			"A - Operational", "B - Functional", "C - Logical", "D - Technical" };
 
-	/** Une table d'index par type de diagramme du profil ; ordre = ordre des vignettes dans la bande. */
+	/** Une table d'index par type de diagramme du profil, rangee dans le dossier de son niveau. */
 	public static final List<DiagramIndex> DIAGRAM_INDEX_TABLES = List.of(
-			// Bande A : analyse operationnelle
-			new DiagramIndex(LEVELS[0], "Lifecycle diagrams", "Lifecycle Diagram", null, false),
-			new DiagramIndex(LEVELS[0], "Domain Diagram", "Domain Diagram", null, false),
-			new DiagramIndex(LEVELS[0], "Use Case diagrams", "Use_Case Diagram", null, false),
-			new DiagramIndex(LEVELS[0], "Context Diagram", "Context Diagram", null, false),
-			new DiagramIndex(LEVELS[0], "Environment diagrams", "Environment Diagram", "EnvironmentDiagram.jpg", true),
-			new DiagramIndex(LEVELS[0], "Operational Sequence diagrams", "Operational Sequence Diagram", null, false),
-			new DiagramIndex(LEVELS[0], "Operational Flowchart diagrams", "Operational Flowchart Diagram",
-					"OperationalFlowchartDiagram.jpg", true),
-			// Bande B : architecture fonctionnelle
-			new DiagramIndex(LEVELS[1], "Modes diagram", "Operating Mode Chart", null, false),
-			new DiagramIndex(LEVELS[1], "Functional Breakdown Structure", "Functional Breakdown Structure", null, false),
-			new DiagramIndex(LEVELS[1], "System Functional Behavior diagrams", "System Functional Behavior",
-					"SystemFunctionalBehavior.jpg", true),
-			new DiagramIndex(LEVELS[1], "Functional Behavior diagrams", "Functional Behavior Diagram", null, false),
-			new DiagramIndex(LEVELS[1], "Functional Chain diagrams", "Functional Chain Diagram",
-					"FunctionalChainDiagram.jpg", true),
-			new DiagramIndex(LEVELS[1], "Functional Sequence diagrams", "Functional Sequence Diagram",
-					"FunctionalSequenceDiagram.jpg", true),
-			// Bande C : conception logique (les flux et leur composition y sont rattaches)
-			new DiagramIndex(LEVELS[2], "Logical Breakdown Structure", "Logical Breakdown Structure", null, false),
-			// image actuelle : chemin absolu sur un poste, remplace par l'image du dossier Icons/Home
-			new DiagramIndex(LEVELS[2], "Logical Architecture Diagram", "Logical Architecture Diagram",
-					"LogicalStructureDiagrams.jpg", false),
-			new DiagramIndex(LEVELS[2], "Logical Interfaces diagrams", "Logical Interfaces Diagram",
-					"LogicalInterfacesDiagram.jpg", true),
-			new DiagramIndex(LEVELS[2], "Logical Sequence diagrams", "Logical Sequence Diagram", null, false),
-			new DiagramIndex(LEVELS[2], "Flow Composition diagrams", "Flow Composition Diagram",
-					"FlowCompositionDiagram.jpg", true),
-			// Bande D : conception technique (deux images en chemin absolu, corrigees)
-			new DiagramIndex(LEVELS[3], "Technical Breakdown Structure", "Technical Breakdown Structure",
-					"ProductBreakdownStructure.jpg", false),
-			new DiagramIndex(LEVELS[3], "Technical Architecture diagrams", "Technical Architecture Diagram",
-					"PhysicalStructureDiagrams.jpg", false),
-			new DiagramIndex(LEVELS[3], "Technical Interfaces diagrams", "Technical Interfaces Diagram",
-					"TechnicalInterfacesDiagram.jpg", true),
-			new DiagramIndex(LEVELS[3], "Technical Flows diagrams", "Technical Flows Diagram",
-					"TechnicalFlowsDiagram.jpg", true));
+			// Niveau A : analyse operationnelle
+			new DiagramIndex(LEVELS[0], "Lifecycle diagrams", "Lifecycle Diagram", false),
+			new DiagramIndex(LEVELS[0], "Domain Diagram", "Domain Diagram", false),
+			new DiagramIndex(LEVELS[0], "Use Case diagrams", "Use_Case Diagram", false),
+			new DiagramIndex(LEVELS[0], "Context Diagram", "Context Diagram", false),
+			new DiagramIndex(LEVELS[0], "Environment diagrams", "Environment Diagram", true),
+			new DiagramIndex(LEVELS[0], "Operational Sequence diagrams", "Operational Sequence Diagram", false),
+			// table conservee, mais pas de vignette sur la page Home pour le moment (demande du 03/12/2026)
+			new DiagramIndex(LEVELS[0], "Operational Flowchart diagrams", "Operational Flowchart Diagram", true),
+			// Niveau B : architecture fonctionnelle
+			new DiagramIndex(LEVELS[1], "Modes diagram", "Operating Mode Chart", false),
+			new DiagramIndex(LEVELS[1], "Functional Breakdown Structure", "Functional Breakdown Structure", false),
+			new DiagramIndex(LEVELS[1], "System Functional Behavior diagrams", "System Functional Behavior", true),
+			new DiagramIndex(LEVELS[1], "Functional Behavior diagrams", "Functional Behavior Diagram", false),
+			new DiagramIndex(LEVELS[1], "Functional Chain diagrams", "Functional Chain Diagram", true),
+			new DiagramIndex(LEVELS[1], "Functional Sequence diagrams", "Functional Sequence Diagram", true),
+			// Niveau C : conception logique (les flux et leur composition y sont rattaches)
+			new DiagramIndex(LEVELS[2], "Logical Breakdown Structure", "Logical Breakdown Structure", false),
+			new DiagramIndex(LEVELS[2], "Logical Architecture Diagram", "Logical Architecture Diagram", false),
+			new DiagramIndex(LEVELS[2], "Logical Interfaces diagrams", "Logical Interfaces Diagram", true),
+			new DiagramIndex(LEVELS[2], "Logical Sequence diagrams", "Logical Sequence Diagram", false),
+			new DiagramIndex(LEVELS[2], "Flow Composition diagrams", "Flow Composition Diagram", true),
+			// Niveau D : conception technique
+			new DiagramIndex(LEVELS[3], "Technical Breakdown Structure", "Technical Breakdown Structure", false),
+			new DiagramIndex(LEVELS[3], "Technical Architecture diagrams", "Technical Architecture Diagram", false),
+			new DiagramIndex(LEVELS[3], "Technical Interfaces diagrams", "Technical Interfaces Diagram", true),
+			new DiagramIndex(LEVELS[3], "Technical Flows diagrams", "Technical Flows Diagram", true));
 
 	/** Chemin du dossier d'un niveau : "OK/Diagram Indexes/A - Operational". */
 	public static String levelFolder(String level) {
@@ -158,55 +148,83 @@ public final class MonitoringPlan {
 
 	// ---------------------------------------------------------------- page Home
 
-	/** Rectangle d'une vignette, en coordonnees du diagramme. */
-	public record Tile(int x, int y, int w, int h) {
+	/**
+	 * Vignette de la page Home : hyperlien de la table d'index, affiche par son image seule.
+	 * L'image contient le pictogramme (decoupe dans la grille Views / Viewpoints) et le
+	 * libelle du type de diagramme ; elle a exactement la taille de la vignette.
+	 *
+	 * @param view  nom de la vue de table ouverte par la vignette
+	 * @param image fichier PNG du dossier HOME_IMAGE_DIR
+	 * @param x     bord gauche, en coordonnees du diagramme Home
+	 * @param y     bord haut
+	 * @param w     largeur en pixels (celle de l'image)
+	 * @param h     hauteur en pixels (celle de l'image)
+	 */
+	public record HomeTile(String view, String image, int x, int y, int w, int h) {
 	}
-
-	/** Haut de chaque bande de la page Home (lu dans le diagramme : 4 bandes de 213). */
-	public static final int[] BAND_TOP = { 5, 218, 431, 644 };
-	public static final int BAND_HEIGHT = 213;
-	/** Hauteur du bandeau de titre en haut de chaque bande. */
-	public static final int TITLE_HEIGHT = 40;
-	/** Bornes horizontales des bandes (la colonne de droite commence a x = 995). */
-	public static final int BAND_LEFT = 6;
-	public static final int BAND_RIGHT = 966;
-	/** Marge interieure, ecart entre vignettes, largeur maximale et rapport hauteur/largeur. */
-	public static final int MARGIN = 8;
-	public static final int GAP = 14;
-	public static final int MAX_TILE_WIDTH = 140;
-	public static final int TILE_HEIGHT = 100;
 
 	/**
-	 * Place n vignettes de meme taille sur une ligne, centrees dans la bande
-	 * (horizontalement entre les bornes, verticalement sous le bandeau de titre).
-	 *
-	 * @param band rang de la bande (0 = A ... 3 = D)
-	 * @param n    nombre de vignettes
-	 * @return les rectangles, de gauche a droite
+	 * Dossier des images de la page Home, relatif au dossier du projet profil (celui du
+	 * fichier .rpyx). Separateur "/" : java.io.File le convertit sous Windows.
 	 */
-	public static List<Tile> layoutBand(int band, int n) {
-		List<Tile> tiles = new ArrayList<>();
-		if (n <= 0) return tiles;
-		int usable = BAND_RIGHT - BAND_LEFT - 2 * MARGIN;
-		// largeur commune : la plus grande qui fait tenir n vignettes et n-1 ecarts
-		int w = Math.min(MAX_TILE_WIDTH, (usable - (n - 1) * GAP) / n);
-		int total = n * w + (n - 1) * GAP;
-		int x0 = BAND_LEFT + (BAND_RIGHT - BAND_LEFT - total) / 2;
-		// zone libre sous le bandeau de titre
-		int top = BAND_TOP[band] + TITLE_HEIGHT;
-		int y = top + (BAND_HEIGHT - TITLE_HEIGHT - TILE_HEIGHT) / 2;
-		for (int i = 0; i < n; i++) {
-			tiles.add(new Tile(x0 + i * (w + GAP), y, w, TILE_HEIGHT));
+	public static final String HOME_IMAGE_DIR = "Icons/Home/Grid";
+
+	/** Fond de la matrice : en-tetes Views / Viewpoints, en-tetes de ligne et cellules colorees. */
+	public static final String HOME_BACKGROUND = "Background.png";
+
+	/**
+	 * Emplacement du fond : la zone des anciennes bandes. La colonne de droite (Tool
+	 * Documentation, Check Model, Analysis Tables) commence a x = 966 et n'est pas touchee.
+	 */
+	public static final int MATRIX_X = 6;
+	public static final int MATRIX_Y = 5;
+	public static final int MATRIX_W = 960;
+	public static final int MATRIX_H = 852;
+
+	/**
+	 * Vignettes de la matrice, ligne par ligne (Operational, Functional, Logical, Technical)
+	 * et colonne par colonne (Static Elements and Breakdowns, Interactions and Interfaces,
+	 * States, Activities and Sequences). Positions calculees avec les images (outil
+	 * home_grid.py) : ne pas les modifier sans regenerer les images.
+	 * Operational Flowchart n'a pas de vignette pour le moment.
+	 */
+	public static final List<HomeTile> HOME_TILES = List.of(
+			new HomeTile("Domain Diagram", "DomainDiagram.png", 145, 103, 97, 99),
+			new HomeTile("Use Case diagrams", "UseCaseDiagram.png", 248, 107, 97, 90),
+			new HomeTile("Context Diagram", "ContextDiagram.png", 357, 110, 137, 84),
+			new HomeTile("Environment diagrams", "EnvironmentDiagram.png", 500, 104, 137, 96),
+			new HomeTile("Lifecycle diagrams", "LifecycleDiagram.png", 649, 123, 170, 59),
+			new HomeTile("Operational Sequence diagrams", "OperationalSequenceDiagram.png", 834, 99, 125, 106),
+			new HomeTile("Functional Breakdown Structure", "FunctionalBreakdownStructure.png", 172, 285, 147, 103),
+			new HomeTile("Functional Behavior diagrams", "FunctionalBehaviorDiagram.png", 360, 285, 132, 104),
+			new HomeTile("System Functional Behavior diagrams", "SystemFunctionalBehavior.png", 503, 285, 131, 104),
+			new HomeTile("Modes diagram", "OperatingModeChart.png", 662, 293, 144, 89),
+			new HomeTile("Functional Chain diagrams", "FunctionalChainDiagram.png", 834, 222, 124, 112),
+			new HomeTile("Functional Sequence diagrams", "FunctionalSequenceDiagram.png", 834, 343, 125, 106),
+			new HomeTile("Logical Breakdown Structure", "LogicalBreakdownStructure.png", 151, 514, 188, 88),
+			new HomeTile("Logical Architecture Diagram", "LogicalArchitectureDiagram.png", 359, 464, 133, 91),
+			new HomeTile("Logical Interfaces diagrams", "LogicalInterfacesDiagram.png", 510, 464, 118, 91),
+			new HomeTile("Flow Composition diagrams", "FlowCompositionDiagram.png", 437, 561, 120, 91),
+			new HomeTile("Logical Sequence diagrams", "LogicalSequenceDiagram.png", 836, 505, 119, 106),
+			new HomeTile("Technical Breakdown Structure", "TechnicalBreakdownStructure.png", 145, 714, 200, 88),
+			new HomeTile("Technical Architecture diagrams", "TechnicalArchitectureDiagram.png", 357, 664, 137, 91),
+			new HomeTile("Technical Flows diagrams", "TechnicalFlowsDiagram.png", 515, 664, 107, 91),
+			new HomeTile("Technical Interfaces diagrams", "TechnicalInterfacesDiagram.png", 431, 761, 132, 91));
+
+	/** Vignette Home d'une table d'index, ou null si la table n'est pas sur la page. */
+	public static HomeTile homeTileOf(String view) {
+		for (HomeTile t : HOME_TILES) {
+			if (t.view().equals(view)) return t;
 		}
-		return tiles;
+		return null;
 	}
 
-	/** Tables d'index d'une bande, dans l'ordre des vignettes. */
-	public static List<DiagramIndex> tablesOfBand(int band) {
-		List<DiagramIndex> list = new ArrayList<>();
-		for (DiagramIndex d : DIAGRAM_INDEX_TABLES) {
-			if (d.level().equals(LEVELS[band])) list.add(d);
-		}
-		return list;
-	}
+	// ---------------------------------------------------------------- documentation
+
+	/**
+	 * Adresse de la page de documentation du profil : vignette Tool Documentation de la
+	 * page Home et bouton Open Tool Documentation (qui lit l'adresse de la vignette).
+	 */
+	public static final String TOOL_DOCUMENTATION_URL =
+			"https://safrangroup.sharepoint.com/sites/SAF_SafranSystemFactory/SitePages/Support%20Rhapsody%20Profile%20V2.aspx";
 }

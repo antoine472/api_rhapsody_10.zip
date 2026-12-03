@@ -4,32 +4,37 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
+
+import javax.imageio.ImageIO;
 
 import org.junit.jupiter.api.Test;
 
 import test.manual.MonitoringPlan;
 import test.manual.MonitoringPlan.DiagramIndex;
+import test.manual.MonitoringPlan.HomeTile;
 import test.manual.MonitoringPlan.Kind;
 import test.manual.MonitoringPlan.Move;
-import test.manual.MonitoringPlan.Tile;
 
 /**
  * Verifie le plan de OrganizeMonitoring contre le profil du depot, sans Rhapsody :
- * types de diagrammes couverts, elements a deplacer presents, images presentes,
- * vignettes de la page Home sans chevauchement et dans leur bande.
+ * types de diagrammes couverts, elements a deplacer presents, images de la page Home
+ * presentes et a la taille des vignettes, vignettes chacune dans une cellule de la
+ * matrice et sans chevauchement, adresse de la documentation utilisable.
  */
 public class MonitoringPlanTest {
 
@@ -37,7 +42,10 @@ public class MonitoringPlanTest {
 	private static final Path PROFILE_DIR = Paths.get("../SafranArchitectureProfile");
 	private static final Path PROFILE_UNIT = PROFILE_DIR
 			.resolve("SafranArchitectureProfile_rpy/SafranArchitectureProfile.sbsx");
-	private static final Path IMAGES = PROFILE_DIR.resolve("Icons/Home");
+	private static final Path IMAGES = PROFILE_DIR.resolve(MonitoringPlan.HOME_IMAGE_DIR);
+
+	/** Debut de la colonne de droite de la page Home (Tool Documentation, Check Model...). */
+	private static final int RIGHT_COLUMN_X = 966;
 
 	/** Metaclasses de base des New Terms de diagramme (les matrices ne sont pas des diagrammes). */
 	private static final Set<String> DIAGRAM_BASES = Set.of("ObjectModelDiagram", "StructureDiagram",
@@ -119,18 +127,84 @@ public class MonitoringPlanTest {
 		}
 	}
 
+	private static BufferedImage image(String file) throws IOException {
+		Path p = IMAGES.resolve(file);
+		assertTrue(Files.isRegularFile(p), "image absente : " + p);
+		return ImageIO.read(p.toFile());
+	}
+
 	@Test
-	void tileImagesExist() throws IOException {
-		Set<String> files;
-		try (Stream<Path> s = Files.list(IMAGES)) {
-			// Windows ignore la casse : comparaison en minuscules
-			files = s.map(p -> p.getFileName().toString().toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+	void backgroundFitsTheMatrixLeftOfTheRightColumn() throws IOException {
+		BufferedImage bg = image(MonitoringPlan.HOME_BACKGROUND);
+		assertEquals(MonitoringPlan.MATRIX_W, bg.getWidth());
+		assertEquals(MonitoringPlan.MATRIX_H, bg.getHeight());
+		assertTrue(MonitoringPlan.MATRIX_X + MonitoringPlan.MATRIX_W <= RIGHT_COLUMN_X);
+	}
+
+	@Test
+	void eachTileImageHasTheSizeOfItsTile() throws IOException {
+		for (HomeTile t : MonitoringPlan.HOME_TILES) {
+			BufferedImage img = image(t.image());
+			// affichage pixel pour pixel : pas de flou de mise a l'echelle dans Rhapsody
+			assertEquals(t.w(), img.getWidth(), t.image());
+			assertEquals(t.h(), img.getHeight(), t.image());
 		}
-		for (DiagramIndex d : MonitoringPlan.DIAGRAM_INDEX_TABLES) {
-			if (d.image() != null) assertTrue(files.contains(d.image().toLowerCase(Locale.ROOT)), d.image());
-			// une table creee a forcement une image
-			if (d.created()) assertTrue(d.image() != null, d.view());
+	}
+
+	@Test
+	void everyIndexTableHasOneTileExceptOperationalFlowchart() {
+		List<String> expected = new ArrayList<>();
+		for (DiagramIndex d : MonitoringPlan.DIAGRAM_INDEX_TABLES) expected.add(d.view());
+		// demande du 03/12/2026 : pas de vignette Operational Flowchart pour le moment
+		expected.remove("Operational Flowchart diagrams");
+		List<String> tiles = MonitoringPlan.HOME_TILES.stream().map(HomeTile::view).collect(Collectors.toList());
+		assertEquals(Set.copyOf(expected), Set.copyOf(tiles));
+		assertEquals(expected.size(), tiles.size(), "vignette en double");
+		assertEquals(tiles.size(), MonitoringPlan.HOME_TILES.stream().map(HomeTile::image).distinct().count(),
+				"image partagee par deux vignettes");
+	}
+
+	@Test
+	void tilesDoNotOverlap() {
+		List<HomeTile> tiles = MonitoringPlan.HOME_TILES;
+		for (int i = 0; i < tiles.size(); i++) {
+			for (int j = i + 1; j < tiles.size(); j++) {
+				HomeTile a = tiles.get(i);
+				HomeTile b = tiles.get(j);
+				boolean apart = a.x() + a.w() <= b.x() || b.x() + b.w() <= a.x()
+						|| a.y() + a.h() <= b.y() || b.y() + b.h() <= a.y();
+				assertTrue(apart, a.view() + " chevauche " + b.view());
+			}
 		}
+	}
+
+	@Test
+	void eachTileLiesInsideOneCellAndBlendsWithIt() throws IOException {
+		BufferedImage bg = image(MonitoringPlan.HOME_BACKGROUND);
+		for (HomeTile t : MonitoringPlan.HOME_TILES) {
+			int x0 = t.x() - MonitoringPlan.MATRIX_X;
+			int y0 = t.y() - MonitoringPlan.MATRIX_Y;
+			assertTrue(x0 >= 0 && y0 >= 0 && x0 + t.w() <= bg.getWidth() && y0 + t.h() <= bg.getHeight(),
+					"hors de la matrice : " + t.view());
+			// sous la vignette, une seule couleur : la cellule (ni en-tete, ni filet, ni cellule voisine)
+			int cell = bg.getRGB(x0, y0);
+			for (int y = y0; y < y0 + t.h(); y++) {
+				for (int x = x0; x < x0 + t.w(); x++) {
+					assertEquals(cell, bg.getRGB(x, y), "vignette a cheval sur deux zones : " + t.view());
+				}
+			}
+			// le fond de la vignette est celui de la cellule : la vignette ne se voit pas comme un cadre
+			assertEquals(cell, image(t.image()).getRGB(0, 0), "fond different de la cellule : " + t.view());
+		}
+	}
+
+	@Test
+	void documentationUrlCanBeOpenedByTheToolbarButton() throws URISyntaxException {
+		// le bouton Open Tool Documentation construit un java.net.URI avec cette adresse
+		URI uri = new URI(MonitoringPlan.TOOL_DOCUMENTATION_URL);
+		assertEquals("https", uri.getScheme());
+		assertEquals("safrangroup.sharepoint.com", uri.getHost());
+		assertTrue(uri.getPath().endsWith("Support Rhapsody Profile V2.aspx"), uri.getPath());
 	}
 
 	@Test
@@ -139,36 +213,5 @@ public class MonitoringPlanTest {
 		for (DiagramIndex d : MonitoringPlan.DIAGRAM_INDEX_TABLES) {
 			if (d.created()) assertFalse(layouts.contains(d.layoutName()), d.layoutName());
 		}
-	}
-
-	@Test
-	void tilesStayInsideTheirBandWithoutOverlap() {
-		for (int band = 0; band < MonitoringPlan.LEVELS.length; band++) {
-			int n = MonitoringPlan.tablesOfBand(band).size();
-			List<Tile> tiles = MonitoringPlan.layoutBand(band, n);
-			assertEquals(n, tiles.size());
-			int top = MonitoringPlan.BAND_TOP[band];
-			for (int i = 0; i < n; i++) {
-				Tile t = tiles.get(i);
-				// sous le bandeau de titre, dans la bande, a gauche de la colonne de droite
-				assertTrue(t.y() >= top + MonitoringPlan.TITLE_HEIGHT, "titre recouvert, bande " + band);
-				assertTrue(t.y() + t.h() <= top + MonitoringPlan.BAND_HEIGHT, "deborde en bas, bande " + band);
-				assertTrue(t.x() >= MonitoringPlan.BAND_LEFT && t.x() + t.w() <= MonitoringPlan.BAND_RIGHT,
-						"deborde sur les cotes, bande " + band);
-				if (i > 0) {
-					Tile prev = tiles.get(i - 1);
-					assertEquals(MonitoringPlan.GAP, t.x() - (prev.x() + prev.w()), "ecart irregulier");
-					assertEquals(prev.w(), t.w(), "largeurs differentes dans une bande");
-				}
-			}
-		}
-	}
-
-	@Test
-	void layoutOfSevenTilesIsCentered() {
-		List<Tile> tiles = MonitoringPlan.layoutBand(0, 7);
-		int left = tiles.get(0).x() - MonitoringPlan.BAND_LEFT;
-		int right = MonitoringPlan.BAND_RIGHT - (tiles.get(6).x() + tiles.get(6).w());
-		assertTrue(Math.abs(left - right) <= 1, left + " / " + right);
 	}
 }
