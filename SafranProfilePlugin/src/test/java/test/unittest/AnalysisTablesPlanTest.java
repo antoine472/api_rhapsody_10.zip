@@ -456,6 +456,21 @@ public class AnalysisTablesPlanTest {
 			assertEquals(t.w(), img.getWidth(), t.image());
 			assertEquals(t.h(), img.getHeight(), t.image());
 		}
+		BufferedImage home = pageImage(AnalysisTablesPlan.HOME_LINK.image());
+		assertEquals(AnalysisTablesPlan.HOME_LINK.w(), home.getWidth());
+		assertEquals(AnalysisTablesPlan.HOME_LINK.h(), home.getHeight());
+	}
+
+	@Test
+	void homeButtonStaysRightOfTheMatrixAlignedOnItsTop() {
+		PageTile h = AnalysisTablesPlan.HOME_LINK;
+		assertTrue(h.x() >= AnalysisTablesPlan.MATRIX_X + AnalysisTablesPlan.MATRIX_W, "bouton Home sur la matrice : " + h.x());
+		assertEquals(AnalysisTablesPlan.MATRIX_Y, h.y());
+		// meme taille que les vignettes d'une ligne (Stakeholders, Use Case, Function)
+		PageTile stakeholders = AnalysisTablesPlan.PAGE_TILES.stream().filter(t -> t.label().equals("Stakeholders"))
+				.findFirst().get();
+		assertEquals(stakeholders.w(), h.w());
+		assertEquals(stakeholders.h(), h.h());
 	}
 
 	@Test

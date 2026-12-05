@@ -228,7 +228,7 @@ public class OrganizeMonitoring {
 
 	// ------------------------------------------------------------ 3 et 4 : tables d'index
 
-	/** Cree les tables d'index manquantes. */
+	/** Cree les tables d'index manquantes et recree l'hyperlien d'une table qui l'a perdu. */
 	public void createMissingIndexes() {
 		IRPTableView template = (IRPTableView) findRecursive(MonitoringPlan.TEMPLATE_VIEW, Kind.VIEW);
 		if (template == null) log("  ATTENTION vue modele introuvable : " + MonitoringPlan.TEMPLATE_VIEW);
@@ -242,9 +242,16 @@ public class OrganizeMonitoring {
 		}
 	}
 
-	/** Cree une table d'index si elle manque (une table existante n'est pas touchee). */
+	/**
+	 * Cree une table d'index si elle manque. Une table existante n'est pas touchee, sauf si elle
+	 * a perdu son hyperlien : il est recree.
+	 */
 	private void indexTable(IRPTableView template, DiagramIndex d) {
-		if (findRecursive(d.view(), Kind.VIEW) != null) return;
+		IRPModelElement existing = findRecursive(d.view(), Kind.VIEW);
+		if (existing != null) {
+			repairLink(existing, d);
+			return;
+		}
 		if (!d.created()) {
 			log("  ATTENTION table introuvable : " + d.view());
 			return;
@@ -278,6 +285,44 @@ public class OrganizeMonitoring {
 		link.setTarget(view);
 		link.setDisplayOption(HYPNameType.RP_HYP_NAMETEXT, "");
 		return view;
+	}
+
+	/**
+	 * Recree l'hyperlien d'une table d'index qui ne l'agrege plus : sans lui, la page Home ne
+	 * peut pas poser la vignette de la table (05/12/2026 : les 22 hyperliens manquaient chez
+	 * l'utilisateur, page Home vide). Meme hyperlien qu'a la creation d'une table : cible la
+	 * vue, affiche son nom ; avec le New Term du profil quand la table en avait un.
+	 */
+	private void repairLink(IRPModelElement view, DiagramIndex d) {
+		if (hyperLinkOf(view) != null) return;
+		String newTerm = MonitoringPlan.INDEX_LINK_NEW_TERMS.get(d.view());
+		String kind = newTerm == null ? "" : " (New Term " + newTerm + ")";
+		if (dryRun) {
+			log("  hyperlien a recreer pour la table '" + d.view() + "'" + kind);
+			return;
+		}
+		IRPHyperLink link = newLink(view, d.view(), newTerm);
+		if (link == null) {
+			log("  ERREUR hyperlien non cree pour la table '" + d.view() + "'");
+			errors++;
+			return;
+		}
+		link.setTarget(view);
+		link.setDisplayOption(HYPNameType.RP_HYP_NAMETEXT, "");
+		log("  hyperlien recree pour la table '" + d.view() + "'" + kind);
+	}
+
+	/** Nouvel hyperlien agrege par la vue : avec le New Term donne, sinon hyperlien simple. */
+	private IRPHyperLink newLink(IRPModelElement view, String name, String newTerm) {
+		if (newTerm != null) {
+			try {
+				if (view.addNewAggr(newTerm, name) instanceof IRPHyperLink link) return link;
+				log("  ATTENTION New Term " + newTerm + " : l'element cree n'est pas un hyperlien");
+			} catch (RhapsodyRuntimeException e) {
+				log("  ATTENTION New Term " + newTerm + " refuse (" + e.getMessage() + ") : hyperlien simple");
+			}
+		}
+		return view.addNewAggr("HyperLink", name) instanceof IRPHyperLink link ? link : null;
 	}
 
 	// ------------------------------------------------------------ 5 : page Home

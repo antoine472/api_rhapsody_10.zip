@@ -2,6 +2,7 @@ package test.manual;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Plan de rangement du package Monitoring, de la page Home et de la vignette
@@ -105,6 +106,19 @@ public final class MonitoringPlan {
 			new DiagramIndex(LEVELS[3], "Technical Architecture diagrams", "Technical Architecture Diagram", false),
 			new DiagramIndex(LEVELS[3], "Technical Interfaces diagrams", "Technical Interfaces Diagram", true),
 			new DiagramIndex(LEVELS[3], "Technical Flows diagrams", "Technical Flows Diagram", true));
+
+	/**
+	 * New Term de l'hyperlien (vignette) de six tables d'index ; les autres tables ont un
+	 * hyperlien simple. Releve dans le profil (baseline du 01/12/2026) : sert a recreer a
+	 * l'identique un hyperlien perdu (voir OrganizeMonitoring.createMissingIndexes).
+	 */
+	public static final Map<String, String> INDEX_LINK_NEW_TERMS = Map.of(
+			"Use Case diagrams", "UseCaseDiagramTableViewHyperLink",
+			"Context Diagram", "ContextDiagramTableViewHyperLink",
+			"Operational Sequence diagrams", "OperationalSequenceDiagramTableViewHyperLink",
+			"Functional Behavior diagrams", "FunctionalBehaviorDiagramTableViewHyperLink",
+			"Logical Architecture Diagram", "LogicalArchitectureDiagramTableViewHyperLink",
+			"Technical Architecture diagrams", "TechnicalArchitectureDiagramTableViewHyperLink");
 
 	/** Chemin du dossier d'un niveau : "OK/Diagram Indexes/A - Operational". */
 	public static String levelFolder(String level) {

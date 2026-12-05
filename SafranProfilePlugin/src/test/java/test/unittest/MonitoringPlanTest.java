@@ -13,8 +13,10 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -314,6 +316,62 @@ public class MonitoringPlanTest {
 			assertTrue(sh.x0() >= MonitoringPlan.MATRIX_X - 2 && sh.y0() >= MonitoringPlan.MATRIX_Y - 2
 					&& sh.x1() <= right + 2 && sh.y1() <= MonitoringPlan.MATRIX_Y + MonitoringPlan.MATRIX_H + 2,
 					"forme hors de la matrice : " + sh);
+		}
+	}
+
+	// ------------------------------------------------------------------ hyperliens des tables d'index
+
+	private static final Pattern GUID = Pattern.compile("GUID ([0-9a-f-]+)");
+	private static final Pattern NAME_TAG = Pattern.compile("<_name type=\"a\">([^<]*)</_name>");
+
+	/** Bloc XML de l'element dont l'identifiant est donne, balise englobante comprise. */
+	private static String elementBlock(String xml, String guid, String tag) {
+		int id = xml.indexOf("<_id type=\"a\">GUID " + guid + "</_id>");
+		if (id < 0) return null;
+		int start = xml.lastIndexOf("<" + tag + " type=\"e\">", id);
+		int end = xml.indexOf("</" + tag + ">", id);
+		return start < 0 || end < 0 ? null : xml.substring(start, end);
+	}
+
+	/** Bloc de la vue de table de ce nom (ITableInstance). */
+	private static String viewBlock(String xml, String name) {
+		Matcher m = Pattern.compile("<ITableInstance type=\"e\">(.*?)</ITableInstance>", Pattern.DOTALL).matcher(xml);
+		while (m.find()) {
+			Matcher n = NAME_TAG.matcher(m.group(1));
+			if (n.find() && n.group(1).equals(name)) return m.group(1);
+		}
+		return null;
+	}
+
+	@Test
+	void indexLinkNewTermsAreThoseOfTheProfile() throws IOException {
+		String xml = profile();
+		// nom des stereotypes du profil, par GUID
+		Map<String, String> stereotypes = new HashMap<>();
+		Matcher st = Pattern.compile("<IStereotype type=\"e\">\\s*<_id type=\"a\">GUID ([^<]+)</_id>(.*?)</IStereotype>",
+				Pattern.DOTALL).matcher(xml);
+		while (st.find()) {
+			Matcher n = NAME_TAG.matcher(st.group(2));
+			if (n.find()) stereotypes.put(st.group(1), n.group(1));
+		}
+		for (DiagramIndex d : MonitoringPlan.DIAGRAM_INDEX_TABLES) {
+			String view = viewBlock(xml, d.view());
+			assertTrue(view != null, "table d'index absente du profil : " + d.view());
+			// hyperlien agrege par la vue (liste AggregatesList) et ses stereotypes
+			Matcher agg = Pattern.compile("<AggregatesList type=\"e\">(.*?)</AggregatesList>", Pattern.DOTALL).matcher(view);
+			assertTrue(agg.find(), "pas d'hyperlien agrege : " + d.view());
+			Matcher g = GUID.matcher(agg.group(1));
+			assertTrue(g.find(), d.view());
+			String link = elementBlock(xml, g.group(1), "IMHyperLink");
+			assertTrue(link != null, "hyperlien introuvable : " + d.view());
+			Set<String> terms = new HashSet<>();
+			Matcher s = Pattern.compile("<Stereotypes type=\"c\">(.*?)</Stereotypes>", Pattern.DOTALL).matcher(link);
+			if (s.find()) {
+				Matcher sg = GUID.matcher(s.group(1));
+				while (sg.find()) terms.add(stereotypes.getOrDefault(sg.group(1), sg.group(1)));
+			}
+			String expected = MonitoringPlan.INDEX_LINK_NEW_TERMS.get(d.view());
+			assertEquals(expected == null ? Set.of() : Set.of(expected), terms, d.view());
 		}
 	}
 }

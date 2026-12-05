@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -244,6 +245,13 @@ public class OrganizeMonitoringTest {
 		return p;
 	}
 
+	/** Propriete graphique simulee, avec son nom (liste getAllGraphicalProperties). */
+	private static IRPGraphicalProperty prop(String key, String value) {
+		IRPGraphicalProperty p = prop(value);
+		when(p.getKey()).thenReturn(key);
+		return p;
+	}
+
 	/**
 	 * Element graphique simule : element de modele represente (null pour une forme libre)
 	 * et rectangle {x, y, largeur, hauteur} (null : Rhapsody ne donne pas de position).
@@ -354,6 +362,90 @@ public class OrganizeMonitoringTest {
 		return v;
 	}
 
+	// ------------------------------------------------------------------ hyperliens des tables d'index
+
+	/** Tables d'index du plan, rangees dans A - Operational ; avec ou sans leur hyperlien. */
+	private Map<String, IRPTableView> indexViews(boolean withLinks) {
+		Map<String, IRPTableView> views = new LinkedHashMap<>();
+		for (DiagramIndex d : MonitoringPlan.DIAGRAM_INDEX_TABLES) {
+			views.put(d.view(), withLinks ? view(d.view(), operational, hyperLink("LINK-" + d.view()))
+					: view(d.view(), operational));
+		}
+		nested(operational, views.values().toArray());
+		root();
+		return views;
+	}
+
+	@Test
+	void lostIndexLinksAreRecreatedWithTheirNewTerm() {
+		Map<String, IRPTableView> views = indexViews(false);
+		Map<String, IRPHyperLink> created = new HashMap<>();
+		for (DiagramIndex d : MonitoringPlan.DIAGRAM_INDEX_TABLES) {
+			IRPHyperLink link = hyperLink("NEW-" + d.view());
+			created.put(d.view(), link);
+			String type = MonitoringPlan.INDEX_LINK_NEW_TERMS.getOrDefault(d.view(), "HyperLink");
+			when(views.get(d.view()).addNewAggr(type, d.view())).thenReturn(link);
+		}
+
+		OrganizeMonitoring job = new OrganizeMonitoring(mock(IRPApplication.class), monitoring, false);
+		job.createMissingIndexes();
+
+		// hyperlien avec New Term pour Use Case diagrams, hyperlien simple pour Domain Diagram
+		IRPTableView useCase = views.get("Use Case diagrams");
+		verify(useCase).addNewAggr("UseCaseDiagramTableViewHyperLink", "Use Case diagrams");
+		verify(useCase, never()).addNewAggr("HyperLink", "Use Case diagrams");
+		verify(views.get("Domain Diagram")).addNewAggr("HyperLink", "Domain Diagram");
+		// chaque hyperlien vise sa table et affiche son nom
+		for (DiagramIndex d : MonitoringPlan.DIAGRAM_INDEX_TABLES) {
+			verify(created.get(d.view())).setTarget(views.get(d.view()));
+			verify(created.get(d.view())).setDisplayOption(HYPNameType.RP_HYP_NAMETEXT, "");
+		}
+		assertTrue(job.report().contains("  hyperlien recree pour la table 'Use Case diagrams'"
+				+ " (New Term UseCaseDiagramTableViewHyperLink)"), job.report().toString());
+		assertTrue(job.report().contains("  hyperlien recree pour la table 'Domain Diagram'"), job.report().toString());
+		assertEquals(0, job.errors());
+	}
+
+	@Test
+	void dryRunAnnouncesTheLostIndexLinksWithoutCreatingThem() {
+		Map<String, IRPTableView> views = indexViews(false);
+
+		OrganizeMonitoring job = new OrganizeMonitoring(mock(IRPApplication.class), monitoring, true);
+		job.createMissingIndexes();
+
+		assertTrue(job.report().contains("  hyperlien a recreer pour la table 'Context Diagram'"
+				+ " (New Term ContextDiagramTableViewHyperLink)"), job.report().toString());
+		for (IRPTableView v : views.values()) verify(v, never()).addNewAggr(anyString(), anyString());
+	}
+
+	@Test
+	void refusedNewTermFallsBackToAPlainHyperlink() {
+		Map<String, IRPTableView> views = indexViews(false);
+		IRPTableView useCase = views.get("Use Case diagrams");
+		when(useCase.addNewAggr("UseCaseDiagramTableViewHyperLink", "Use Case diagrams"))
+				.thenThrow(new RhapsodyRuntimeException("Cannot Create Object"));
+		IRPHyperLink plain = hyperLink("PLAIN");
+		when(useCase.addNewAggr("HyperLink", "Use Case diagrams")).thenReturn(plain);
+
+		OrganizeMonitoring job = new OrganizeMonitoring(mock(IRPApplication.class), monitoring, false);
+		job.createMissingIndexes();
+
+		verify(plain).setTarget(useCase);
+		assertTrue(job.report().contains("  ATTENTION New Term UseCaseDiagramTableViewHyperLink refuse"
+				+ " (Cannot Create Object) : hyperlien simple"), job.report().toString());
+	}
+
+	@Test
+	void indexTableWithItsHyperlinkIsLeftAlone() {
+		Map<String, IRPTableView> views = indexViews(true);
+
+		OrganizeMonitoring job = new OrganizeMonitoring(mock(IRPApplication.class), monitoring, false);
+		job.createMissingIndexes();
+
+		for (IRPTableView v : views.values()) verify(v, never()).addNewAggr(anyString(), anyString());
+		assertTrue(job.report().stream().noneMatch(l -> l.contains("hyperlien")), job.report().toString());
+	}
+
 	@Test
 	void homeBecomesTheMatrixAndKeepsTheRightColumn() throws IOException {
 		HomeFixture f = new HomeFixture();
@@ -443,22 +535,118 @@ public class OrganizeMonitoringTest {
 	}
 
 	@Test
-	void stereotypeIsHiddenThroughThePropertyWhenTheGraphicalPropertyIsRefused() throws IOException {
+	void stereotypeIsHiddenThroughThePropertyWhenRhapsodyDefinesIt() throws IOException {
 		HomeFixture f = new HomeFixture();
 		Path dir = imageDir(true);
 		doThrow(new RhapsodyRuntimeException("Erreur non specifiee")).when(f.node)
 				.setGraphicalProperty("ShowStereotype", "None");
-		// hyperlien avec New Term : ses proprietes sont rangees sous le nom du New Term
+		// hyperlien avec New Term : ses proprietes sont rangees sous le nom du New Term ; Rhapsody
+		// definit ici la propriete (Label), puis relit la valeur posee
 		when(f.links.get("Use Case diagrams").getUserDefinedMetaClass()).thenReturn("UseCaseDiagramTableViewHyperLink");
+		when(f.node.getPropertyValue("ObjectModelGe.UseCaseDiagramTableViewHyperLink.ShowStereotype"))
+				.thenReturn("Label", "None");
 
 		OrganizeMonitoring job = new OrganizeMonitoring(f.app, monitoring, false);
 		job.layoutHome(dir.toString());
 
 		verify(f.node).setPropertyValue("ObjectModelGe.UseCaseDiagramTableViewHyperLink.ShowStereotype", "None");
-		verify(f.node, times(MonitoringPlan.HOME_TILES.size() - 1))
-				.setPropertyValue("ObjectModelGe.HyperLink.ShowStereotype", "None");
-		assertTrue(job.report().stream().noneMatch(l -> l.contains("stereotype")), job.report().toString());
+		// propriete inconnue de Rhapsody (pas de ObjectModelGe::HyperLink::ShowStereotype) : jamais ecrite
+		verify(f.node, never()).setPropertyValue(eq("ObjectModelGe.HyperLink.ShowStereotype"), anyString());
 		assertEquals(0, job.errors());
+	}
+
+	@Test
+	void stereotypeIsHiddenAfterTheImageIsPlaced() throws IOException {
+		HomeFixture f = new HomeFixture();
+
+		OrganizeMonitoring job = new OrganizeMonitoring(f.app, monitoring, false);
+		job.layoutHome(imageDir(true).toString());
+
+		// le choix de la disposition de l'image peut remettre l'affichage du stereotype : reglage en dernier
+		InOrder order = inOrder(f.node);
+		order.verify(f.node).setImageLayout("Image Only Without Name");
+		order.verify(f.node).setGraphicalProperty("ShowStereotype", "None");
+		// libelle du stereotype dans Rhapsody 10.0.3
+		verify(f.node, times(MonitoringPlan.HOME_TILES.size())).setGraphicalProperty("ShowStereotypeLabel", "FALSE");
+	}
+
+	@Test
+	void unexpectedErrorWhileHidingTheStereotypeKeepsEveryTile() throws IOException {
+		HomeFixture f = new HomeFixture();
+		// erreur imprevue (hors RhapsodyRuntimeException) pendant le reglage du stereotype
+		when(f.node.getAllGraphicalProperties()).thenThrow(new IllegalStateException("collection illisible"));
+
+		OrganizeMonitoring job = new OrganizeMonitoring(f.app, monitoring, false);
+		job.layoutHome(imageDir(true).toString());
+
+		// toutes les vignettes sont posees, avec leur image, et la page est rouverte
+		int n = MonitoringPlan.HOME_TILES.size();
+		verify(f.node, times(n)).setImageLayout("Image Only Without Name");
+		verify(f.home).openDiagram();
+		assertTrue(job.report().contains("  ATTENTION reglage du stereotype interrompu : "
+				+ "java.lang.IllegalStateException: collection illisible"), job.report().toString());
+		assertEquals(0, job.errors());
+	}
+
+	@Test
+	void unexpectedErrorOnOneTileLeavesTheOthersAndReopensThePage() throws IOException {
+		HomeFixture f = new HomeFixture();
+		HomeTile first = MonitoringPlan.HOME_TILES.get(0);
+		when(f.home.addNewNodeForElement(eq(f.links.get(first.view())), anyInt(), anyInt(), anyInt(), anyInt()))
+				.thenThrow(new IllegalArgumentException("dessin refuse"));
+
+		OrganizeMonitoring job = new OrganizeMonitoring(f.app, monitoring, false);
+		job.layoutHome(imageDir(true).toString());
+
+		int n = MonitoringPlan.HOME_TILES.size();
+		verify(f.node, times(n - 1)).setImageLayout("Image Only Without Name");
+		verify(f.home).openDiagram();
+		assertTrue(job.report().stream().anyMatch(l -> l.startsWith("  ERREUR vignette '" + first.view() + "' : "
+				+ "java.lang.IllegalArgumentException: dessin refuse")), job.report().toString());
+		assertEquals(1, job.errors());
+	}
+
+	@Test
+	void backgroundCommentNoLongerShowsTheWordComment() throws IOException {
+		HomeFixture f = new HomeFixture();
+		// ObjectModelGe::Comment::ShowStereotype existe, valeur par defaut Label
+		when(f.backgroundNode.getPropertyValue("ObjectModelGe.Comment.ShowStereotype")).thenReturn("Label", "None");
+
+		OrganizeMonitoring job = new OrganizeMonitoring(f.app, monitoring, false);
+		job.layoutHome(imageDir(true).toString());
+
+		InOrder order = inOrder(f.backgroundNode);
+		order.verify(f.backgroundNode).setImageLayout("Image Only Without Name");
+		order.verify(f.backgroundNode).setPropertyValue("ObjectModelGe.Comment.ShowStereotype", "None");
+		assertEquals(0, job.errors());
+	}
+
+	@Test
+	void stereotypeSettingsListedByRhapsodyAreTurnedOff() throws IOException {
+		HomeFixture f = new HomeFixture();
+		// reglage d'affichage du stereotype sous un autre nom, donne par getAllGraphicalProperties
+		IRPGraphicalProperty display = prop("StereotypeDisplay", "Label");
+		IRPGraphicalProperty width = prop("Width", "97");
+		IRPGraphicalProperty name = prop("ShowName", "Name");
+		IRPCollection all = coll(display, width, name);
+		when(f.node.getAllGraphicalProperties()).thenReturn(all);
+		IRPGraphicalProperty displayAfter = prop("StereotypeDisplay", "None");
+		when(f.node.getGraphicalProperty("StereotypeDisplay")).thenReturn(displayAfter);
+		IRPGraphicalProperty backgroundAfter = prop("ShowStereotype", "None");
+		when(f.backgroundNode.getGraphicalProperty("ShowStereotype")).thenReturn(backgroundAfter);
+
+		OrganizeMonitoring job = new OrganizeMonitoring(f.app, monitoring, false);
+		job.layoutHome(imageDir(true).toString());
+
+		int n = MonitoringPlan.HOME_TILES.size();
+		verify(f.node, times(n)).setGraphicalProperty("StereotypeDisplay", "None");
+		verify(f.node, never()).setGraphicalProperty("Width", "None");
+		verify(f.node, never()).setGraphicalProperty("ShowName", "None");
+		// bilan de la page : fond et vignettes ; proprietes d'une vignette lues avant reglage
+		assertTrue(job.report().contains("  stereotype masque sur " + (n + 1)
+				+ " dessin(s) (Display Options > Stereotype : None)"), job.report().toString());
+		assertTrue(job.report().contains("  proprietes graphiques d'un dessin (diagnostic) : "
+				+ "StereotypeDisplay=Label, Width=97, ShowName=Name"), job.report().toString());
 	}
 
 	@Test
@@ -476,7 +664,7 @@ public class OrganizeMonitoringTest {
 		// affichage seulement : chaque vignette garde son image, un seul avertissement
 		int n = MonitoringPlan.HOME_TILES.size();
 		verify(f.node, times(n)).setImageLayout("Image Only Without Name");
-		assertEquals(1, job.report().stream().filter(l -> l.contains("stereotype des vignettes laisse visible")).count(),
+		assertEquals(1, job.report().stream().filter(l -> l.contains("ATTENTION stereotype laisse visible sur")).count(),
 				job.report().toString());
 		assertEquals(0, job.errors());
 	}
@@ -817,16 +1005,17 @@ public class OrganizeMonitoringTest {
 				job.report().toString());
 	}
 
-	/** Dossier temporaire avec le fond et les images des vignettes de la page (fichiers vides). */
+	/** Dossier temporaire avec le fond, les images des vignettes et du bouton Home (fichiers vides). */
 	private static Path pageImageDir() throws IOException {
 		Path dir = Files.createTempDirectory("analysis-grid");
 		Files.createFile(dir.resolve(AnalysisTablesPlan.PAGE_BACKGROUND));
 		for (PageTile t : AnalysisTablesPlan.PAGE_TILES) Files.createFile(dir.resolve(t.image()));
+		Files.createFile(dir.resolve(AnalysisTablesPlan.HOME_LINK.image()));
 		return dir;
 	}
 
 	@Test
-	void analysisTablesPageBecomesTheMatrixAndKeepsItsHomeLink() throws IOException {
+	void analysisTablesPageBecomesTheMatrixAndItsHomeLinkBecomesAButton() throws IOException {
 		IRPApplication app = mock(IRPApplication.class);
 		IRPCollection removed = mock(IRPCollection.class);
 		when(app.createNewCollection()).thenReturn(removed);
@@ -846,7 +1035,9 @@ public class OrganizeMonitoringTest {
 		// page actuelle : ancienne bande (depuis le coin de la page), ancienne vignette, lien Home a droite
 		IRPGraphElement band = graphic(null, 0, 0, 1080, 213);
 		IRPGraphElement oldTile = graphic(useCaseLink, 15, 90, 195, 33);
-		IRPGraphElement homeLink = graphic(hyperLink("LINK-HOME"), 1116, 20, 89, 72);
+		IRPHyperLink home = hyperLink("LINK-HOME");
+		when(home.getTextToDisplay()).thenReturn("Home");
+		IRPGraphElement homeLink = graphic(home, 1116, 20, 89, 72);
 		IRPCollection all = coll(band, oldTile, homeLink);
 		when(page.getGraphicalElements()).thenReturn(all);
 		root(useCase, page);
@@ -869,8 +1060,60 @@ public class OrganizeMonitoringTest {
 		order.verify(page).openDiagram();
 		verify(node).setSelectedImage(new File(dir.toFile(), uc.image()).getPath());
 		verify(page, never()).addImage(anyString(), anyInt(), anyInt(), anyInt(), anyInt());
+		// lien Home : son dessin est garde, deplace a droite de la matrice et affiche par l'image du bouton
+		PageTile h = AnalysisTablesPlan.HOME_LINK;
+		verify(page, never()).addNewNodeForElement(eq(home), anyInt(), anyInt(), anyInt(), anyInt());
+		verify(homeLink).setPropertyValue("General.Graphics.FitBoxToItsTextuals", "False");
+		verify(homeLink).setSelectedImage(new File(dir.toFile(), h.image()).getPath());
+		verify(homeLink).setImageLayout("Image Only Without Name");
+		verify(homeLink).setGraphicalProperty("Width", String.valueOf(h.w()));
+		verify(homeLink).setGraphicalProperty("Height", String.valueOf(h.h()));
+		verify(homeLink).setGraphicalProperty("Position", h.x() + "," + h.y());
+		verify(homeLink).setGraphicalProperty("ShowStereotype", "None");
+		assertTrue(job.report().contains("  lien 'Home' -> " + h.x() + "," + h.y() + " " + h.w() + "x" + h.h()
+				+ " (image " + h.image() + ")"), job.report().toString());
 		// les autres tables n'existent pas dans ce modele simule : leurs vignettes sont signalees
 		assertEquals(AnalysisTablesPlan.PAGE_TILES.size() - 1, job.errors());
 		assertTrue(job.report().contains("  page Analysis Tables rouverte"), job.report().toString());
+	}
+
+	@Test
+	void analysisTablesPageIsLeftUntouchedWithoutTheHomeButtonImage() throws IOException {
+		IRPApplication app = mock(IRPApplication.class);
+		IRPDiagram page = mock(IRPDiagram.class);
+		when(page.getName()).thenReturn(AnalysisTablesPlan.PAGE);
+		root(page);
+		Path dir = pageImageDir();
+		Files.delete(dir.resolve(AnalysisTablesPlan.HOME_LINK.image()));
+
+		UpdateAnalysisTables job = new UpdateAnalysisTables(app, monitoring, false);
+		job.run(dir.toString());
+
+		verify(page, never()).closeDiagram();
+		verify(page, never()).addNewNodeForElement(any(), anyInt(), anyInt(), anyInt(), anyInt());
+		assertTrue(job.report().stream().anyMatch(l -> l.contains("images introuvables") && l.contains("Home.jpg")),
+				job.report().toString());
+	}
+
+	@Test
+	void dryRunAnnouncesTheHomeButtonWithoutTouchingTheLink() throws IOException {
+		IRPApplication app = mock(IRPApplication.class);
+		IRPDiagram page = mock(IRPDiagram.class);
+		when(page.getName()).thenReturn(AnalysisTablesPlan.PAGE);
+		IRPHyperLink home = hyperLink("LINK-HOME");
+		when(home.getTextToDisplay()).thenReturn("Home");
+		IRPGraphElement homeLink = graphic(home, 1116, 20, 89, 72);
+		IRPCollection all = coll(homeLink);
+		when(page.getGraphicalElements()).thenReturn(all);
+		root(page);
+
+		UpdateAnalysisTables job = new UpdateAnalysisTables(app, monitoring, true);
+		job.run(pageImageDir().toString());
+
+		PageTile h = AnalysisTablesPlan.HOME_LINK;
+		assertTrue(job.report().contains("  lien 'Home' -> " + h.x() + "," + h.y() + " " + h.w() + "x" + h.h()
+				+ " (image " + h.image() + ")"), job.report().toString());
+		verify(homeLink, never()).setSelectedImage(anyString());
+		verify(homeLink, never()).setGraphicalProperty(anyString(), anyString());
 	}
 }

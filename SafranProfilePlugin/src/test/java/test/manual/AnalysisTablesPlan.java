@@ -590,7 +590,7 @@ public final class AnalysisTablesPlan {
 
 	/**
 	 * Emplacement du fond : depuis le coin de la page, comme les anciennes bandes (x de 0 a 1080,
-	 * y de 0 a 639), qu'il recouvre donc entierement. Le lien Home (x = 1116) reste a droite.
+	 * y de 0 a 639), qu'il recouvre donc entierement. Le lien Home reste a droite (HOME_LINK).
 	 */
 	public static final int MATRIX_X = 0;
 	public static final int MATRIX_Y = 0;
@@ -625,6 +625,16 @@ public final class AnalysisTablesPlan {
 			new PageTile("Logical Technical Systems Realization", "LogicalTechnicalSystemsRealization.jpg", 812,
 					560, 124, 120),
 			new PageTile("Technical Ports Realization", "TechnicalPortsRealization.jpg", 966, 566, 111, 109));
+
+	/**
+	 * Lien Home de la page : son dessin, pose a la main hors de la matrice, est garde ; il est
+	 * deplace a droite de la matrice, aligne sur son bord haut, a la taille d'une vignette, et
+	 * affiche par l'image d'un bouton : maison des Fluent Emoji de Microsoft (style Flat, comme
+	 * l'icone Return home de la barre d'outils) et libelle Home, sur le gris du panneau de
+	 * navigation de la page Home. L'ancienne image, une maison au trait gris, jurait avec les
+	 * vignettes (demande du 05/12/2026). Image produite par analysis_grid.py avec les vignettes.
+	 */
+	public static final PageTile HOME_LINK = new PageTile("Home", "Home.jpg", 1110, 0, 97, 94);
 
 	/** Table d'un libelle de vignette (TABLES) ou null. */
 	public static TableUpdate byLabel(String label) {

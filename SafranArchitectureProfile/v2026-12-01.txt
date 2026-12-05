@@ -18,13 +18,29 @@ Changements depuis v2026-11-24
 - Page Analysis Tables en matrice (programme UpdateAnalysisTables), comme la page
   Home : 20 tables en vignettes images, colonnes Elements & Breakdowns, Interfaces &
   Flows, Traceability & Allocation ; images dans Icons\AnalysisTables ; fond =
-  commentaire "Analysis Tables Background" ; lien Home de la page inchange
+  commentaire "Analysis Tables Background" ; lien Home de la page garde (voir plus bas)
 - 8 tables ajoutees a la page et alignees sur SafranML v2 (_SafranMLv2), rangees dans
   OK/Analysis Tables Page : Function (colonne Referenced Functions au lieu de Invokes
   Function), Function Flow, System Flow (colonne System), Functional ICD, FICD (une
   ligne par Flow Port de fonction), Functional Decomposition, Function Allocation
   (sortie de TBD), Acronym ; vue en double de Functional Decomposition dans NOK
 - Code commun des pages en matrice : ImagePage (Home et Analysis Tables)
+- Lien Home de la page Analysis Tables : dessin garde, deplace a droite de la matrice
+  (1110,0 97x94) et affiche par l'image Icons\AnalysisTables\Home.jpg (maison des Fluent
+  Emoji, style Flat, libelle Home, gris du panneau de navigation de la Home)
+- Stereotype des vignettes et mot "Comment" du fond masques (Display Options > Stereotype :
+  None) : reglage pose apres l'image, par ObjectModelGe::<metaclasse>::ShowStereotype quand
+  Rhapsody la definit (Comment), par les proprietes graphiques ShowStereotype et
+  ShowStereotypeLabel (libelle du stereotype dans Rhapsody 10.0.3) et par les autres
+  proprietes graphiques "Stereotype" du dessin ; bilan et proprietes d'une vignette dans la
+  console
+- OrganizeMonitoring recree l'hyperlien d'une table d'index qui l'a perdu (meme cible, New
+  Term du profil pour Use Case, Context, Operational Sequence, Functional Behavior, Logical
+  Architecture, Technical Architecture) : sans lui, la vignette de la page Home ne peut pas
+  etre posee
+- Pages en matrice : une erreur, meme imprevue, ne touche que sa vignette ; la page est
+  toujours rouverte
+- Pages Home et Analysis Tables validees dans Rhapsody le 05/12/2026
 
 04/12/2026
 - Page Home : images en JPEG ; Rhapsody 10.0.3 ne charge pas le PNG (vignettes et
@@ -73,16 +89,17 @@ A faire dans Rhapsody apres mise a jour
    avec l'argument DRY, puis sans argument). Les images de la page Home sont lues
    dans Icons\Home\Grid a cote du .rpyx ; si le profil est ouvert depuis le bac a
    sable RMM, donner en argument le chemin de ce dossier dans le clone GitHub.
-   La console doit afficher "fond pose : image du commentaire 'Home Background'"
-   puis "page Home rouverte".
+   La console doit afficher "fond pose : image du commentaire 'Home Background'",
+   "stereotype masque sur 22 dessin(s)" puis "page Home rouverte".
 3. Lancer UpdateAnalysisTables de la meme facon (DRY, puis sans argument). Les images
    de la page sont lues dans Icons\AnalysisTables a cote du .rpyx (ou dans le dossier
    donne en argument). La console doit afficher "fond pose : image du commentaire
-   'Analysis Tables Background'" puis "page Analysis Tables rouverte".
+   'Analysis Tables Background'", "lien 'Home' -> 1110,0 97x94 (image Home.jpg)",
+   "stereotype masque sur 22 dessin(s)" puis "page Analysis Tables rouverte".
 4. Enregistrer le profil.
 
 Tests (sans Rhapsody)
 ---------------------
-- SafranProfilePlugin : 356 OK, 58 KO (tests qui demandent Rhapsody)
+- SafranProfilePlugin : 369 OK, 58 KO (tests qui demandent Rhapsody)
 - getters des tables Monitoring : 61 OK
 - SafranProfileListener : 134 OK, 1 KO (connu)

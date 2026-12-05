@@ -404,7 +404,8 @@ public class UpdateAnalysisTables {
 
 	/**
 	 * Refait la page : anciennes bandes et anciennes vignettes retirees, fond, une vignette par
-	 * table. Le lien Home de la page (hors de la matrice) n'est pas touche.
+	 * table. Le lien Home de la page (hors de la matrice) est garde : son dessin est deplace et
+	 * affiche par l'image du bouton Home.
 	 */
 	void layoutPage(String imageDir) {
 		log("== Page " + AnalysisTablesPlan.PAGE);
@@ -421,6 +422,8 @@ public class UpdateAnalysisTables {
 		for (PageTile t : AnalysisTablesPlan.PAGE_TILES) {
 			tiles.add(new ImagePage.Tile(t.label(), t.image(), t.x(), t.y(), t.w(), t.h()));
 		}
+		PageTile h = AnalysisTablesPlan.HOME_LINK;
+		List<ImagePage.Tile> keptLinks = List.of(new ImagePage.Tile(h.label(), h.image(), h.x(), h.y(), h.w(), h.h()));
 		new ImagePage(app, monitoring, dryRun, new ImagePage.Report() {
 			@Override
 			public void log(String line) {
@@ -431,7 +434,7 @@ public class UpdateAnalysisTables {
 			public void error() {
 				errors++;
 			}
-		}).layout(page, PAGE, tiles, imageDir, tableLinkGuids(), this::tableLink);
+		}).layout(page, PAGE, tiles, keptLinks, imageDir, tableLinkGuids(), this::tableLink);
 	}
 
 	/** Vue d'une table, sous son nouveau nom ou, avant mise a jour (DRY), sous l'ancien. */
