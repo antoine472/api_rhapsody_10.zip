@@ -5,15 +5,41 @@ Baseline du profil du 01/12/2026, fusionnee dans le depot le 03/12/2026.
 
 Builds
 ------
-- safran_app.jar (SafranProfilePlugin) : BUILD_VERSION 20261124_17-00
-  Celui de SafranArchitectureProfile_EXE a ete construit le 03/12/2026 : boutons
-  Open Analysis Tables / Open Tool Documentation et correctif Return home compris.
-- safran_listener.jar (SafranProfileListener) : BUILD_VERSION 20261124_17-00
-  A reconstruire dans Eclipse si besoin (build_safran_listener.jardesc).
+- safran_app.jar (SafranProfilePlugin) : BUILD_VERSION 20261203_16-40
+- safran_listener.jar (SafranProfileListener) : BUILD_VERSION 20261203_16-40
+  Les deux jars sont a reconstruire dans Eclipse (build_safran_app.jardesc,
+  build_safran_listener.jardesc). Le safran_app.jar present dans
+  SafranArchitectureProfile_EXE est le build du 03/12/2026 en version 20261124_17-00
+  (boutons Open Analysis Tables / Open Tool Documentation et correctif Return home).
 
 Changements depuis v2026-11-24
 ------------------------------
+05/12/2026
+- Page Analysis Tables en matrice (programme UpdateAnalysisTables), comme la page
+  Home : 20 tables en vignettes images, colonnes Elements & Breakdowns, Interfaces &
+  Flows, Traceability & Allocation ; images dans Icons\AnalysisTables ; fond =
+  commentaire "Analysis Tables Background" ; lien Home de la page inchange
+- 8 tables ajoutees a la page et alignees sur SafranML v2 (_SafranMLv2), rangees dans
+  OK/Analysis Tables Page : Function (colonne Referenced Functions au lieu de Invokes
+  Function), Function Flow, System Flow (colonne System), Functional ICD, FICD (une
+  ligne par Flow Port de fonction), Functional Decomposition, Function Allocation
+  (sortie de TBD), Acronym ; vue en double de Functional Decomposition dans NOK
+- Code commun des pages en matrice : ImagePage (Home et Analysis Tables)
+
+04/12/2026
+- Page Home : images en JPEG ; Rhapsody 10.0.3 ne charge pas le PNG (vignettes et
+  fond restaient invisibles)
+- Fond de la matrice : commentaire "Home Background" du package Monitoring affiche
+  par son image seule, comme le commentaire Check Model ; l'image libre est refusee
+  par Rhapsody 10.0.3 ("Cannot Create Object") et garderait le chemin absolu du
+  fichier. Commentaire repris d'un passage a l'autre, doublon supprime
+- OrganizeMonitoring ferme la page Home pendant la mise en page et la rouvre a la
+  fin : sur une page ouverte, l'affichage par image pose par l'API n'est pas redessine
+- Vignettes : stereotype de l'hyperlien masque (New Terms ...TableViewHyperLink
+  affiches au-dessus de l'image)
+
 03/12/2026
+- Builds : BUILD_VERSION 20261203_16-40 pour safran_app.jar et safran_listener.jar
 - Page Home en matrice Viewpoints x Views (programme OrganizeMonitoring) :
   - fond (en-tetes, cellules) et une vignette par table d'index, images dans
     Icons\Home\Grid, libelles dans les images : plus de texte qui se chevauche
@@ -40,17 +66,23 @@ Changements depuis v2026-11-24
 
 A faire dans Rhapsody apres mise a jour
 ---------------------------------------
-1. Ouvrir le profil, lancer OrganizeMonitoring (Run As, Java Application, d'abord
+1. Reconstruire safran_app.jar et safran_listener.jar dans Eclipse, puis redemarrer
+   Rhapsody. Le journal doit afficher "Build version used: 20261203_16-40" et
+   "Listener Build version used: 20261203_16-40".
+2. Ouvrir le profil, lancer OrganizeMonitoring (Run As, Java Application, d'abord
    avec l'argument DRY, puis sans argument). Les images de la page Home sont lues
    dans Icons\Home\Grid a cote du .rpyx ; si le profil est ouvert depuis le bac a
    sable RMM, donner en argument le chemin de ce dossier dans le clone GitHub.
-2. Lancer UpdateAnalysisTables de la meme facon (DRY, puis sans argument).
-3. Enregistrer le profil.
-4. Redemarrer Rhapsody pour charger safran_app.jar (deja a jour dans
-   SafranArchitectureProfile_EXE) ; reconstruire safran_listener.jar si besoin.
+   La console doit afficher "fond pose : image du commentaire 'Home Background'"
+   puis "page Home rouverte".
+3. Lancer UpdateAnalysisTables de la meme facon (DRY, puis sans argument). Les images
+   de la page sont lues dans Icons\AnalysisTables a cote du .rpyx (ou dans le dossier
+   donne en argument). La console doit afficher "fond pose : image du commentaire
+   'Analysis Tables Background'" puis "page Analysis Tables rouverte".
+4. Enregistrer le profil.
 
 Tests (sans Rhapsody)
 ---------------------
-- SafranProfilePlugin : 338 OK, 58 KO (tests qui demandent Rhapsody)
+- SafranProfilePlugin : 356 OK, 58 KO (tests qui demandent Rhapsody)
 - getters des tables Monitoring : 61 OK
 - SafranProfileListener : 134 OK, 1 KO (connu)

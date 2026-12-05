@@ -10,9 +10,6 @@ import com.telelogic.rhapsody.core.HYPNameType;
 import com.telelogic.rhapsody.core.IRPApplication;
 import com.telelogic.rhapsody.core.IRPCollection;
 import com.telelogic.rhapsody.core.IRPDiagram;
-import com.telelogic.rhapsody.core.IRPGraphElement;
-import com.telelogic.rhapsody.core.IRPGraphNode;
-import com.telelogic.rhapsody.core.IRPGraphicalProperty;
 import com.telelogic.rhapsody.core.IRPHyperLink;
 import com.telelogic.rhapsody.core.IRPModelElement;
 import com.telelogic.rhapsody.core.IRPPackage;
@@ -48,9 +45,12 @@ import tools.OpenToolDocumentation;
  *       "Logical Sequence diagrams", type d'element = New Term du diagramme),
  *       avec leur hyperlien ;</li>
  *   <li>page Home : retire les vignettes des tables d'index et le decor des anciennes
- *       bandes, pose le fond de la matrice (une image), puis une vignette par table
- *       (image seule : pictogramme et libelle compris). Operational Flowchart n'a plus
- *       de vignette pour le moment. La colonne de droite n'est pas touchee ;</li>
+ *       bandes, pose le fond de la matrice (commentaire "Home Background" du package
+ *       Monitoring affiche par son image, comme le commentaire Check Model), puis une
+ *       vignette par table (image seule : pictogramme et libelle compris, stereotype de
+ *       l'hyperlien masque). Images en JPEG : Rhapsody 10.0.3 ne charge pas le PNG.
+ *       Operational Flowchart n'a plus de vignette pour le moment. La colonne de droite
+ *       n'est pas touchee ;</li>
  *   <li>vignette Tool Documentation : nouvelle adresse de la page de documentation
  *       (le bouton de la barre d'outils lit cette adresse, il suit sans changement).</li>
  * </ol>
@@ -71,23 +71,8 @@ import tools.OpenToolDocumentation;
  */
 public class OrganizeMonitoring {
 
-	/**
-	 * Proprietes d'affichage d'une vignette, posees sur son element graphique (comme sur les
-	 * vignettes d'origine) : image seule, sans le nom, le libelle etant dans l'image.
-	 */
-	static final String[][] TILE_PROPERTIES = {
-			{ "General.Graphics.EnableImageView", "True" },
-			{ "General.Graphics.ImageViewLayout", "ImageOnly" },
-			{ "General.Graphics.ImageOnlyShowName", "False" } };
-
-	/** Disposition de l'image d'une vignette (valeur de IRPGraphElement.ImageLayout). */
-	static final String IMAGE_ONLY_WITHOUT_NAME = "Image Only Without Name";
-
 	/** Couleur du fond gris de la colonne de droite : ce decor-la n'est jamais retire. */
 	static final String RIGHT_PANEL_FILL = "230,230,230";
-
-	/** Tolerance (pixels) pour dire qu'un element est dans la zone de la matrice. */
-	private static final int TOLERANCE = 2;
 
 	private final IRPApplication app;
 	private final boolean dryRun;
@@ -297,17 +282,22 @@ public class OrganizeMonitoring {
 
 	// ------------------------------------------------------------ 5 : page Home
 
+	/** Page Home en matrice : fond et vignettes des tables d'index (dessin commun dans ImagePage). */
+	static final ImagePage.Spec HOME_PAGE = new ImagePage.Spec("Home", MonitoringPlan.MATRIX_X,
+			MonitoringPlan.MATRIX_Y, MonitoringPlan.MATRIX_W, MonitoringPlan.MATRIX_H, MonitoringPlan.HOME_BACKGROUND,
+			MonitoringPlan.HOME_BACKGROUND_COMMENT, RIGHT_PANEL_FILL, MonitoringPlan.HOME_IMAGE_DIR);
+
 	/** Dossier des images par defaut : Icons/Home/Grid a cote du fichier .rpyx du profil. */
 	static String defaultImageDir(IRPProject project) {
 		return new File(project.getCurrentDirectory(), MonitoringPlan.HOME_IMAGE_DIR).getPath();
 	}
 
 	/**
-	 * Page Home en matrice. Ordre des operations : un element ajoute apres un autre est
-	 * dessine au-dessus, donc on retire les anciennes vignettes, on pose le fond, puis
-	 * les vignettes. Rien n'est modifie si une image manque.
+	 * Page Home en matrice : anciennes vignettes et anciennes bandes retirees, fond pose (image
+	 * du commentaire "Home Background"), puis une vignette par table d'index. Rien n'est modifie
+	 * si une image manque. La colonne de droite n'est pas touchee.
 	 *
-	 * @param imageDir dossier contenant Background.png et l'image de chaque vignette
+	 * @param imageDir dossier contenant Background.jpg et l'image de chaque vignette
 	 */
 	public void layoutHome(String imageDir) {
 		IRPDiagram home = (IRPDiagram) findChild(monitoring, "Home", Kind.DIAGRAM);
@@ -315,84 +305,32 @@ public class OrganizeMonitoring {
 			log("  ATTENTION diagramme Home introuvable");
 			return;
 		}
-		List<String> missing = missingImages(imageDir);
-		if (!missing.isEmpty()) {
-			log("  ERREUR images introuvables dans " + imageDir + " : " + missing);
-			log("  page Home non modifiee : recuperer le dossier SafranArchitectureProfile/"
-					+ MonitoringPlan.HOME_IMAGE_DIR + " du depot, ou donner son chemin en argument");
-			errors++;
-			return;
-		}
-		removeOldContent(home);
-		String background = new File(imageDir, MonitoringPlan.HOME_BACKGROUND).getAbsolutePath();
-		log("  fond de la matrice -> " + MonitoringPlan.MATRIX_X + "," + MonitoringPlan.MATRIX_Y + " "
-				+ MonitoringPlan.MATRIX_W + "x" + MonitoringPlan.MATRIX_H);
-		if (!dryRun) {
-			try {
-				home.addImage(background, MonitoringPlan.MATRIX_X, MonitoringPlan.MATRIX_Y,
-						MonitoringPlan.MATRIX_W, MonitoringPlan.MATRIX_H);
-			} catch (RhapsodyRuntimeException e) {
-				// les vignettes sont posees quand meme : la page reste utilisable
-				log("  ERREUR fond de la matrice : " + e.getMessage());
-				errors++;
-			}
-		}
+		List<ImagePage.Tile> tiles = new ArrayList<>();
 		for (HomeTile t : MonitoringPlan.HOME_TILES) {
-			try {
-				placeTile(home, t, imageDir);
-			} catch (RhapsodyRuntimeException e) {
-				log("  ERREUR vignette '" + t.view() + "' : " + e.getMessage()
-						+ " (a poser a la main : glisser son hyperlien sur la page Home)");
+			tiles.add(new ImagePage.Tile(t.view(), t.image(), t.x(), t.y(), t.w(), t.h()));
+		}
+		page().layout(home, HOME_PAGE, tiles, imageDir, indexLinkGuids(), this::indexLink);
+	}
+
+	/** Hyperlien de la table d'index d'une vignette, ou null si la table ou l'hyperlien manque. */
+	private IRPHyperLink indexLink(String view) {
+		IRPModelElement v = findRecursive(view, Kind.VIEW);
+		return v == null ? null : hyperLinkOf(v);
+	}
+
+	/** Dessin d'une page en matrice, avec le compte rendu et le compteur d'erreurs de ce programme. */
+	ImagePage page() {
+		return new ImagePage(app, monitoring, dryRun, new ImagePage.Report() {
+			@Override
+			public void log(String line) {
+				OrganizeMonitoring.this.log(line);
+			}
+
+			@Override
+			public void error() {
 				errors++;
 			}
-		}
-	}
-
-	/** Images attendues absentes du dossier (fond et vignettes). */
-	static List<String> missingImages(String imageDir) {
-		List<String> names = new ArrayList<>();
-		names.add(MonitoringPlan.HOME_BACKGROUND);
-		for (HomeTile t : MonitoringPlan.HOME_TILES) names.add(t.image());
-		List<String> missing = new ArrayList<>();
-		for (String n : names) {
-			if (!new File(imageDir, n).isFile()) missing.add(n);
-		}
-		return missing;
-	}
-
-	/**
-	 * Retire de la page Home les vignettes des tables d'index (Operational Flowchart compris)
-	 * et le decor situe dans la zone de la matrice : anciennes bandes, titres, fond d'un
-	 * passage precedent. Le reste (colonne de droite) est laisse en place.
-	 */
-	private void removeOldContent(IRPDiagram home) {
-		Set<String> indexLinks = indexLinkGuids();
-		List<IRPGraphElement> removed = new ArrayList<>();
-		int tiles = 0;
-		for (Object o : home.getGraphicalElements().toList()) {
-			IRPGraphElement ge = (IRPGraphElement) o;
-			IRPModelElement model = modelOf(ge);
-			if (model != null) {
-				if (indexLinks.contains(model.getGUID())) {
-					removed.add(ge);
-					tiles++;
-				}
-				continue;
-			}
-			int[] b = boundsOf(ge);
-			if (isMatrixDecor(ge, b)) {
-				removed.add(ge);
-				log("    decor retire : " + b[0] + "," + b[1] + " " + b[2] + "x" + b[3]);
-			} else {
-				log("    decor laisse en place : " + (b == null ? "position inconnue" : b[0] + "," + b[1] + " " + b[2] + "x" + b[3]));
-			}
-		}
-		log("  page Home : " + tiles + " vignette(s) de table d'index et " + (removed.size() - tiles)
-				+ " element(s) de decor retires");
-		if (dryRun || removed.isEmpty()) return;
-		IRPCollection c = app.createNewCollection();
-		for (IRPGraphElement ge : removed) c.addGraphicalItem(ge);
-		home.removeGraphElements(c);
+		});
 	}
 
 	/** GUID des hyperliens des tables d'index presentes dans le profil. */
@@ -404,86 +342,6 @@ public class OrganizeMonitoring {
 			if (link != null) guids.add(link.getGUID());
 		}
 		return guids;
-	}
-
-	/**
-	 * Element sans element de modele, entierement dans la zone de la matrice ; le fond gris
-	 * de la colonne de droite est toujours garde, meme si sa position etait mal lue.
-	 */
-	static boolean isMatrixDecor(IRPGraphElement ge, int[] b) {
-		if (b == null || b[2] <= 0 || b[3] <= 0) return false;
-		boolean inside = b[0] >= MonitoringPlan.MATRIX_X - TOLERANCE && b[1] >= MonitoringPlan.MATRIX_Y - TOLERANCE
-				&& b[0] + b[2] <= MonitoringPlan.MATRIX_X + MonitoringPlan.MATRIX_W + TOLERANCE
-				&& b[1] + b[3] <= MonitoringPlan.MATRIX_Y + MonitoringPlan.MATRIX_H + TOLERANCE;
-		return inside && !RIGHT_PANEL_FILL.equals(propertyOf(ge, "Format.Rectangle.Fill.FillColor"));
-	}
-
-	/** Element de modele represente, ou null (forme libre, texte, image). */
-	static IRPModelElement modelOf(IRPGraphElement ge) {
-		try {
-			return ge.getModelObject();
-		} catch (RhapsodyRuntimeException e) {
-			return null;
-		}
-	}
-
-	/**
-	 * Rectangle {x, y, largeur, hauteur} d'un element graphique, d'apres ses proprietes
-	 * graphiques Position ("x,y"), Width et Height ; null si Rhapsody ne les donne pas.
-	 */
-	static int[] boundsOf(IRPGraphElement ge) {
-		try {
-			String position = graphical(ge, "Position");
-			String width = graphical(ge, "Width");
-			String height = graphical(ge, "Height");
-			if (position == null || width == null || height == null) return null;
-			String[] xy = position.split(",");
-			if (xy.length < 2) return null;
-			return new int[] { toInt(xy[0]), toInt(xy[1]), toInt(width), toInt(height) };
-		} catch (RhapsodyRuntimeException | NumberFormatException e) {
-			return null;
-		}
-	}
-
-	private static String graphical(IRPGraphElement ge, String name) {
-		IRPGraphicalProperty p = ge.getGraphicalProperty(name);
-		return p == null ? null : p.getValue();
-	}
-
-	private static int toInt(String value) {
-		return (int) Math.round(Double.parseDouble(value.trim()));
-	}
-
-	private static String propertyOf(IRPGraphElement ge, String key) {
-		try {
-			return ge.getPropertyValue(key);
-		} catch (RhapsodyRuntimeException e) {
-			return null;
-		}
-	}
-
-	/** Pose la vignette d'une table : hyperlien de la table, image seule, taille de l'image. */
-	private void placeTile(IRPDiagram home, HomeTile t, String imageDir) {
-		String where = t.x() + "," + t.y() + " " + t.w() + "x" + t.h();
-		IRPModelElement view = findRecursive(t.view(), Kind.VIEW);
-		IRPHyperLink link = view == null ? null : hyperLinkOf(view);
-		if (link == null) {
-			// en DRY, une table a creer n'existe pas encore
-			log("  vignette '" + t.view() + "' -> " + where + (dryRun ? " (apres creation)" : " IMPOSSIBLE : pas d'hyperlien"));
-			if (!dryRun) errors++;
-			return;
-		}
-		log("  vignette '" + t.view() + "' -> " + where);
-		if (dryRun) return;
-		IRPGraphNode node = home.addNewNodeForElement(link, t.x(), t.y(), t.w(), t.h());
-		for (String[] p : TILE_PROPERTIES) node.setPropertyValue(p[0], p[1]);
-		// chemin complet attendu par Rhapsody, meme si le dossier a ete donne en relatif
-		node.setSelectedImage(new File(imageDir, t.image()).getAbsolutePath());
-		node.setImageLayout(IMAGE_ONLY_WITHOUT_NAME);
-		// taille et position fixees en dernier : le choix de l'image peut retailler l'element
-		node.setGraphicalProperty("Width", String.valueOf(t.w()));
-		node.setGraphicalProperty("Height", String.valueOf(t.h()));
-		node.setGraphicalProperty("Position", t.x() + "," + t.y());
 	}
 
 	// ------------------------------------------------------------ 6 : documentation

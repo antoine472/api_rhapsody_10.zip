@@ -154,7 +154,7 @@ public final class MonitoringPlan {
 	 * libelle du type de diagramme ; elle a exactement la taille de la vignette.
 	 *
 	 * @param view  nom de la vue de table ouverte par la vignette
-	 * @param image fichier PNG du dossier HOME_IMAGE_DIR
+	 * @param image fichier JPEG du dossier HOME_IMAGE_DIR
 	 * @param x     bord gauche, en coordonnees du diagramme Home
 	 * @param y     bord haut
 	 * @param w     largeur en pixels (celle de l'image)
@@ -169,8 +169,19 @@ public final class MonitoringPlan {
 	 */
 	public static final String HOME_IMAGE_DIR = "Icons/Home/Grid";
 
-	/** Fond de la matrice : en-tetes Views / Viewpoints, en-tetes de ligne et cellules colorees. */
-	public static final String HOME_BACKGROUND = "Background.png";
+	/**
+	 * Fond de la matrice : en-tetes Views / Viewpoints, en-tetes de ligne et cellules colorees.
+	 * Toutes les images de la page Home sont en JPEG : Rhapsody 10.0.3 ne charge pas le PNG
+	 * (essai a la main le 04/12/2026 : PNG refuse, JPEG affiche).
+	 */
+	public static final String HOME_BACKGROUND = "Background.jpg";
+
+	/**
+	 * Commentaire du package Monitoring qui porte l'image de fond, affiche par son image
+	 * seule comme les vignettes (le commentaire Check Model de la colonne de droite est
+	 * affiche de la meme facon).
+	 */
+	public static final String HOME_BACKGROUND_COMMENT = "Home Background";
 
 	/**
 	 * Emplacement du fond : la zone des anciennes bandes, telle que dans le profil (baseline du
@@ -190,27 +201,27 @@ public final class MonitoringPlan {
 	 * Operational Flowchart n'a pas de vignette pour le moment.
 	 */
 	public static final List<HomeTile> HOME_TILES = List.of(
-			new HomeTile("Domain Diagram", "DomainDiagram.png", 146, 101, 104, 103),
-			new HomeTile("Use Case diagrams", "UseCaseDiagram.png", 258, 104, 107, 96),
-			new HomeTile("Context Diagram", "ContextDiagram.png", 377, 107, 149, 89),
-			new HomeTile("Environment diagrams", "EnvironmentDiagram.png", 533, 109, 149, 86),
-			new HomeTile("Lifecycle diagrams", "LifecycleDiagram.png", 694, 121, 180, 61),
-			new HomeTile("Operational Sequence diagrams", "OperationalSequenceDiagram.png", 896, 99, 145, 106),
-			new HomeTile("Functional Breakdown Structure", "FunctionalBreakdownStructure.png", 151, 293, 208, 88),
-			new HomeTile("Functional Behavior diagrams", "FunctionalBehaviorDiagram.png", 386, 285, 132, 104),
-			new HomeTile("System Functional Behavior diagrams", "SystemFunctionalBehavior.png", 542, 285, 131, 104),
-			new HomeTile("Modes diagram", "OperatingModeChart.png", 712, 293, 144, 89),
-			new HomeTile("Functional Chain diagrams", "FunctionalChainDiagram.png", 906, 222, 124, 112),
-			new HomeTile("Functional Sequence diagrams", "FunctionalSequenceDiagram.png", 899, 343, 138, 106),
-			new HomeTile("Logical Breakdown Structure", "LogicalBreakdownStructure.png", 161, 514, 188, 88),
-			new HomeTile("Logical Architecture Diagram", "LogicalArchitectureDiagram.png", 385, 464, 133, 91),
-			new HomeTile("Logical Interfaces diagrams", "LogicalInterfacesDiagram.png", 548, 464, 118, 91),
-			new HomeTile("Flow Composition diagrams", "FlowCompositionDiagram.png", 470, 561, 120, 91),
-			new HomeTile("Logical Sequence diagrams", "LogicalSequenceDiagram.png", 908, 505, 119, 106),
-			new HomeTile("Technical Breakdown Structure", "TechnicalBreakdownStructure.png", 154, 714, 202, 88),
-			new HomeTile("Technical Architecture diagrams", "TechnicalArchitectureDiagram.png", 379, 664, 146, 91),
-			new HomeTile("Technical Flows diagrams", "TechnicalFlowsDiagram.png", 554, 664, 107, 91),
-			new HomeTile("Technical Interfaces diagrams", "TechnicalInterfacesDiagram.png", 464, 761, 132, 91));
+			new HomeTile("Domain Diagram", "DomainDiagram.jpg", 146, 101, 104, 103),
+			new HomeTile("Use Case diagrams", "UseCaseDiagram.jpg", 258, 104, 107, 96),
+			new HomeTile("Context Diagram", "ContextDiagram.jpg", 377, 107, 149, 89),
+			new HomeTile("Environment diagrams", "EnvironmentDiagram.jpg", 533, 109, 149, 86),
+			new HomeTile("Lifecycle diagrams", "LifecycleDiagram.jpg", 694, 121, 180, 61),
+			new HomeTile("Operational Sequence diagrams", "OperationalSequenceDiagram.jpg", 896, 99, 145, 106),
+			new HomeTile("Functional Breakdown Structure", "FunctionalBreakdownStructure.jpg", 151, 293, 208, 88),
+			new HomeTile("Functional Behavior diagrams", "FunctionalBehaviorDiagram.jpg", 386, 285, 132, 104),
+			new HomeTile("System Functional Behavior diagrams", "SystemFunctionalBehavior.jpg", 542, 285, 131, 104),
+			new HomeTile("Modes diagram", "OperatingModeChart.jpg", 712, 293, 144, 89),
+			new HomeTile("Functional Chain diagrams", "FunctionalChainDiagram.jpg", 906, 222, 124, 112),
+			new HomeTile("Functional Sequence diagrams", "FunctionalSequenceDiagram.jpg", 899, 343, 138, 106),
+			new HomeTile("Logical Breakdown Structure", "LogicalBreakdownStructure.jpg", 161, 514, 188, 88),
+			new HomeTile("Logical Architecture Diagram", "LogicalArchitectureDiagram.jpg", 385, 464, 133, 91),
+			new HomeTile("Logical Interfaces diagrams", "LogicalInterfacesDiagram.jpg", 548, 464, 118, 91),
+			new HomeTile("Flow Composition diagrams", "FlowCompositionDiagram.jpg", 470, 561, 120, 91),
+			new HomeTile("Logical Sequence diagrams", "LogicalSequenceDiagram.jpg", 908, 505, 119, 106),
+			new HomeTile("Technical Breakdown Structure", "TechnicalBreakdownStructure.jpg", 154, 714, 202, 88),
+			new HomeTile("Technical Architecture diagrams", "TechnicalArchitectureDiagram.jpg", 379, 664, 146, 91),
+			new HomeTile("Technical Flows diagrams", "TechnicalFlowsDiagram.jpg", 554, 664, 107, 91),
+			new HomeTile("Technical Interfaces diagrams", "TechnicalInterfacesDiagram.jpg", 464, 761, 132, 91));
 
 	/** Vignette Home d'une table d'index, ou null si la table n'est pas sur la page. */
 	public static HomeTile homeTileOf(String view) {

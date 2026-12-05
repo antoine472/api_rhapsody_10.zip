@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.net.URL;
@@ -25,6 +26,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import javax.imageio.ImageIO;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 
@@ -40,6 +42,8 @@ import com.telelogic.rhapsody.core.IRPSysMLPort;
 
 import test.manual.AnalysisTablesPlan;
 import test.manual.AnalysisTablesPlan.Getter;
+import test.manual.AnalysisTablesPlan.PageTile;
+import test.manual.AnalysisTablesPlan.Restructure;
 import test.manual.AnalysisTablesPlan.TableUpdate;
 
 /**
@@ -97,7 +101,8 @@ public class AnalysisTablesPlanTest {
 		Matcher d = Pattern.compile("<TableDataDefinition type=\"e\">(.*?)</TableDataDefinition>", Pattern.DOTALL)
 				.matcher(dc.group(1));
 		while (d.find()) {
-			cols.add(new String[] { tag(d.group(1), "_columnName"), tag(d.group(1), "_contextPatternLabel") });
+			cols.add(new String[] { tag(d.group(1), "_columnName"), tag(d.group(1), "_contextPatternLabel"),
+					tag(d.group(1), "TableDataDefinitionName") });
 		}
 		return cols;
 	}
@@ -162,8 +167,15 @@ public class AnalysisTablesPlanTest {
 		for (TableUpdate t : AnalysisTablesPlan.TABLES) {
 			planned.add("LogicalICD".equals(t.base()) ? "LogicalICDView" : t.oldView());
 		}
+		// 12 vignettes aujourd'hui, toutes dans le plan ; 8 tables y sont ajoutees (demande du 04/12/2026)
 		assertEquals(12, tiles.size(), "vignettes : " + tiles);
-		assertEquals(tiles, planned);
+		assertTrue(planned.containsAll(tiles), "vignette hors plan : " + tiles);
+		assertEquals(20, AnalysisTablesPlan.TABLES.size());
+		// chaque table du plan a une vignette dans la matrice de la page, et une seule
+		List<String> labels = AnalysisTablesPlan.TABLES.stream().map(TableUpdate::label).toList();
+		List<String> pageLabels = AnalysisTablesPlan.PAGE_TILES.stream().map(PageTile::label).toList();
+		assertEquals(Set.copyOf(labels), Set.copyOf(pageLabels));
+		assertEquals(labels.size(), pageLabels.size(), "vignette en double");
 	}
 
 	@Test
@@ -242,8 +254,28 @@ public class AnalysisTablesPlanTest {
 			}
 			for (int i : t.columnNames().keySet()) assertTrue(i < cols.size(), t.label() + " colonne " + i);
 			for (Map.Entry<Integer, Getter> g : t.getters().entrySet()) {
-				assertEquals(g.getValue().header().trim(), cols.get(g.getKey())[0].trim(),
-						t.label() + " colonne " + g.getKey());
+				String[] col = cols.get(g.getKey());
+				// colonne renommee : le getter verifie le nouveau nom (le renommage est fait avant)
+				String expected = t.columnNames().getOrDefault(g.getKey(), col[0]);
+				assertEquals(expected.trim(), g.getValue().header().trim(), t.label() + " colonne " + g.getKey());
+				// un getter ne s'ecrit que dans une colonne User Defined Method : sinon elle est convertie
+				boolean userDefined = col[2].startsWith("UserDefinedMethod");
+				assertTrue(userDefined != g.getValue().convert(), t.label() + " colonne " + g.getKey() + " : " + col[2]);
+			}
+		}
+	}
+
+	@Test
+	void restructuredColumnsUseLabelsOfTheNewPattern() throws IOException {
+		Map<String, Element> all = elements(profile());
+		for (Restructure r : AnalysisTablesPlan.RESTRUCTURES) {
+			TableUpdate t = AnalysisTablesPlan.byBase(r.base());
+			assertNotNull(t.contextPattern(), r.base() + " : les lignes doivent venir d'un motif");
+			List<String> labels = AnalysisTablesPlan.labels(t.contextPattern());
+			int n = columns(byName(all, "ITableLayout", t.oldLayout())).size();
+			for (Map.Entry<Integer, String> c : r.columnContexts().entrySet()) {
+				assertTrue(c.getKey() < n, r.base() + " colonne " + c.getKey());
+				assertTrue(labels.contains(c.getValue()), r.base() + " : label " + c.getValue());
 			}
 		}
 	}
@@ -387,5 +419,123 @@ public class AnalysisTablesPlanTest {
 			}
 			assertFalse(t.contextPattern().contains("OperationalFlow"), t.label());
 		}
+	}
+
+	// ------------------------------------------------------------------ page en matrice
+
+	/** Images de la page Analysis Tables, dans le profil du depot. */
+	private static final Path PAGE_IMAGES = Paths.get("../SafranArchitectureProfile")
+			.resolve(AnalysisTablesPlan.PAGE_IMAGE_DIR);
+
+	/** Ecart toleree par canal (images JPEG) ; les couleurs de la matrice different d'au moins 25. */
+	private static final int JPEG_TOLERANCE = 8;
+
+	private static BufferedImage pageImage(String file) throws IOException {
+		Path p = PAGE_IMAGES.resolve(file);
+		assertTrue(Files.isRegularFile(p), "image absente : " + p);
+		// JPEG : Rhapsody 10.0.3 ne charge pas le PNG
+		byte[] head = Files.readAllBytes(p);
+		assertTrue(head.length > 2 && head[0] == (byte) 0xFF && head[1] == (byte) 0xD8, "pas un JPEG : " + file);
+		return ImageIO.read(p.toFile());
+	}
+
+	private static boolean sameColor(int a, int b) {
+		for (int shift : new int[] { 16, 8, 0 }) {
+			if (Math.abs(((a >> shift) & 0xff) - ((b >> shift) & 0xff)) > JPEG_TOLERANCE) return false;
+		}
+		return true;
+	}
+
+	@Test
+	void pageImagesAreJpegAtTheSizeOfTheMatrixAndOfTheirTile() throws IOException {
+		BufferedImage bg = pageImage(AnalysisTablesPlan.PAGE_BACKGROUND);
+		assertEquals(AnalysisTablesPlan.MATRIX_W, bg.getWidth());
+		assertEquals(AnalysisTablesPlan.MATRIX_H, bg.getHeight());
+		for (PageTile t : AnalysisTablesPlan.PAGE_TILES) {
+			BufferedImage img = pageImage(t.image());
+			assertEquals(t.w(), img.getWidth(), t.image());
+			assertEquals(t.h(), img.getHeight(), t.image());
+		}
+	}
+
+	@Test
+	void pageTilesDoNotOverlapAndEachLiesInsideOneCell() throws IOException {
+		List<PageTile> tiles = AnalysisTablesPlan.PAGE_TILES;
+		for (int i = 0; i < tiles.size(); i++) {
+			for (int j = i + 1; j < tiles.size(); j++) {
+				PageTile a = tiles.get(i);
+				PageTile b = tiles.get(j);
+				boolean apart = a.x() + a.w() <= b.x() || b.x() + b.w() <= a.x()
+						|| a.y() + a.h() <= b.y() || b.y() + b.h() <= a.y();
+				assertTrue(apart, a.label() + " chevauche " + b.label());
+			}
+		}
+		BufferedImage bg = pageImage(AnalysisTablesPlan.PAGE_BACKGROUND);
+		for (PageTile t : tiles) {
+			int x0 = t.x() - AnalysisTablesPlan.MATRIX_X;
+			int y0 = t.y() - AnalysisTablesPlan.MATRIX_Y;
+			assertTrue(x0 >= 0 && y0 >= 0 && x0 + t.w() <= bg.getWidth() && y0 + t.h() <= bg.getHeight(),
+					"hors de la matrice : " + t.label());
+			// sous la vignette, une seule couleur : la cellule
+			int cell = bg.getRGB(x0, y0);
+			for (int y = y0; y < y0 + t.h(); y++) {
+				for (int x = x0; x < x0 + t.w(); x++) {
+					assertTrue(sameColor(cell, bg.getRGB(x, y)), "vignette a cheval sur deux zones : " + t.label());
+				}
+			}
+			// le fond de la vignette est celui de la cellule
+			assertTrue(sameColor(cell, pageImage(t.image()).getRGB(0, 0)), "fond different de la cellule : " + t.label());
+		}
+	}
+
+	/** Bornes {x0, y0, x1, y1} d'un element graphique du .sbsx (matrice de transformation et points). */
+	private static double[] bounds(String body) {
+		Matcher tr = Pattern.compile("<m_transform type=\"a\">([^<]*)</m_transform>").matcher(body);
+		Matcher pts = Pattern.compile("<m_(?:points|polygon) type=\"a\">([^<]*)</m_(?:points|polygon)>").matcher(body);
+		if (!tr.find() || !pts.find()) return null;
+		String[] m = tr.group(1).trim().split("\\s+");
+		String[] p = pts.group(1).trim().split("\\s+");
+		double x0 = Double.MAX_VALUE, y0 = Double.MAX_VALUE, x1 = -Double.MAX_VALUE, y1 = -Double.MAX_VALUE;
+		// p[0] : nombre de points, puis x et y de chaque point (x' = a.x + c.y + e, y' = b.x + d.y + f)
+		for (int i = 1; i + 1 < p.length; i += 2) {
+			double px = Double.parseDouble(p[i]);
+			double py = Double.parseDouble(p[i + 1]);
+			double x = Double.parseDouble(m[0]) * px + Double.parseDouble(m[2]) * py + Double.parseDouble(m[4]);
+			double y = Double.parseDouble(m[1]) * px + Double.parseDouble(m[3]) * py + Double.parseDouble(m[5]);
+			x0 = Math.min(x0, x);
+			y0 = Math.min(y0, y);
+			x1 = Math.max(x1, x);
+			y1 = Math.max(y1, y);
+		}
+		return new double[] { x0, y0, x1, y1 };
+	}
+
+	@Test
+	void pageMatrixCoversTheOldBandsAndLeavesTheHomeLinkOnTheRight() throws IOException {
+		String text = profile();
+		Map<String, Element> all = elements(text);
+		Element page = byName(all, "IDiagram", AnalysisTablesPlan.PAGE);
+		String guid = all.entrySet().stream().filter(x -> x.getValue() == page).findFirst().get().getKey();
+		int start = text.indexOf("<CGIClassChart type=\"e\">", text.indexOf(guid + "</_id>"));
+		String block = text.substring(start, text.indexOf("</IDiagram>", start));
+		int right = AnalysisTablesPlan.MATRIX_X + AnalysisTablesPlan.MATRIX_W;
+		int bottom = AnalysisTablesPlan.MATRIX_Y + AnalysisTablesPlan.MATRIX_H;
+		// bandes et titres : sous le fond, donc retires par le programme
+		Matcher shape = Pattern.compile("<(CGIFreeShape|CGIFreeText) type=\"e\">(.*?)</\\1>", Pattern.DOTALL).matcher(block);
+		int n = 0;
+		while (shape.find()) {
+			double[] b = bounds(shape.group(2));
+			if (b == null) continue;
+			n++;
+			assertTrue(b[0] >= AnalysisTablesPlan.MATRIX_X - 2 && b[1] >= AnalysisTablesPlan.MATRIX_Y - 2
+					&& b[2] <= right + 2 && b[3] <= bottom + 2, "decor hors de la matrice : " + List.of(b[0], b[1], b[2], b[3]));
+		}
+		assertTrue(n >= 6, "bandes et titres de la page : " + n);
+		// lien Home : a droite de la matrice, laisse en place
+		Matcher home = Pattern.compile("<CGIGenericElement type=\"e\">((?:(?!</CGIGenericElement>).)*?<m_str type=\"a\">Home</m_str>.*?)</CGIGenericElement>",
+				Pattern.DOTALL).matcher(block);
+		assertTrue(home.find(), "lien Home absent de la page");
+		double[] b = bounds(home.group(1));
+		assertTrue(b[0] >= right, "lien Home sous la matrice : " + b[0]);
 	}
 }

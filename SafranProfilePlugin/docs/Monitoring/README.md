@@ -41,7 +41,7 @@ Les deux programmes sont dans `SafranProfilePlugin/src/test/java/test/manual`. I
 
 1. ouvrir le profil SafranArchitectureProfile dans Rhapsody, connecté au serveur ;
 2. dans Eclipse, lancer `OrganizeMonitoring` avec **Run As > Java Application**, d'abord avec l'argument `DRY` (la console liste ce qui serait fait, sans rien modifier), puis sans argument. Les images de la page Home sont lues dans `Icons/Home/Grid`, à côté du fichier `.rpyx` du profil ouvert ; si ce dossier ne les contient pas (profil ouvert depuis le bac à sable RMM), donner en argument le chemin du dossier `SafranArchitectureProfile/Icons/Home/Grid` du clone GitHub, par exemple `DRY C:\GitHub\api_rhapsody_10.zip\SafranArchitectureProfile\Icons\Home\Grid`. Si une image manque, la page Home n'est pas modifiée ;
-3. faire de même avec `UpdateAnalysisTables` ;
+3. faire de même avec `UpdateAnalysisTables` ; les images de la page Analysis Tables sont lues dans `Icons/AnalysisTables` (même règle pour l'argument : chemin du dossier `SafranArchitectureProfile/Icons/AnalysisTables` du clone GitHub si le profil est ouvert depuis le bac à sable RMM) ;
 4. enregistrer le profil.
 
 Chaque programme :
@@ -83,11 +83,14 @@ Page Home : une matrice **Viewpoints × Views**, d'après la grille de la métho
 | Logical | Logical Breakdown Structure | Logical Architecture Diagram, Logical Interfaces Diagram, Flow Composition Diagram | (aucun type) | Logical Sequence Diagram |
 | Technical | Technical Breakdown Structure | Technical Architecture Diagram, Technical Flows Diagram, Technical Interfaces Diagram | (aucun type) | (aucun type) |
 
-- Chaque vignette ouvre la table d'index du type de diagramme. Elle est affichée par son image seule : le pictogramme et le libellé sont dans l'image, à la taille exacte de la vignette, donc aucun texte ne se chevauche.
+- Chaque vignette ouvre la table d'index du type de diagramme. Elle est affichée par son image seule : le pictogramme et le libellé sont dans l'image, à la taille exacte de la vignette, donc aucun texte ne se chevauche. Le stéréotype de l'hyperlien n'est pas affiché : six hyperliens portent un New Term (`UseCaseDiagramTableViewHyperLink`…) que Rhapsody montrait au-dessus de l'image.
 - Les pictogrammes viennent de la grille de la méthode. Les types absents de la grille (System Functional Behavior, Logical Interfaces, Flow Composition, Technical Interfaces) sont dessinés dans le même style. Functional Chain reprend le style de l'image fournie, en plus simple : un seul chemin fonctionnel, de la boîte en bas à gauche jusqu'à la dernière boîte à droite, avec des flèches droites.
 - Les cellules grises n'ont pas de type de diagramme dans le profil.
 - Operational Flowchart n'a pas de vignette pour le moment (la table d'index est conservée).
 - Le programme retire les anciennes vignettes et les anciennes bandes, pose l'image de fond (en-têtes et cellules), puis les vignettes par-dessus. La colonne de droite (Tool Documentation, Check Model, Analysis Tables) n'est pas touchée.
+- Le fond est un commentaire « Home Background » du package Monitoring, affiché par son image seule, comme le commentaire Check Model de la colonne de droite. Il est repris d'un passage à l'autre ; un doublon laissé par un passage précédent est supprimé. Pas d'image libre : Rhapsody 10.0.3 la refuse (« Cannot Create Object »), et elle garderait le chemin absolu du fichier, faux sur les autres postes.
+- Toutes les images sont en JPEG : Rhapsody 10.0.3 ne charge pas le PNG (essai du 04/12/2026 : vignettes et fond restaient invisibles).
+- Pendant la mise en page, le programme ferme la page Home, puis la rouvre à la fin : sur une page ouverte, Rhapsody ne redessine pas l'affichage par image posé par l'API (les vignettes restaient de simples boîtes).
 - Rhapsody copie les images dans le diagramme : le profil reste autonome, sur tous les postes.
 - Les images sont dans `SafranArchitectureProfile/Icons/Home/Grid` ; leurs positions sont dans `MonitoringPlan.HOME_TILES` (une image et une position vont ensemble : les régénérer ensemble).
 
@@ -95,11 +98,11 @@ Tables d'index créées si elles manquent : Environment, Operational Flowchart, 
 
 Vignette **Tool Documentation** : son hyperlien reçoit la nouvelle adresse de la page de documentation (voir section 1). Le bouton Open Tool Documentation lit cette adresse, il suit sans autre changement.
 
-Plan : `MonitoringPlan`. La matrice prend la largeur des bandes de la page Home du profil (baseline du 01/12/2026 : x de 6 à 1055, colonne de droite de 1055 à 1325). Tests : `test.unittest.MonitoringPlanTest` (images présentes, à la taille des vignettes, chaque vignette dans une seule cellule, sans chevauchement ; géométrie lue dans le profil : la matrice couvre les anciennes bandes et s'arrête à la colonne de droite) et `test.unittest.OrganizeMonitoringTest` (Rhapsody simulé : ordre fond puis vignettes, colonne de droite intacte, rien de modifié si une image manque, adresse de la documentation).
+Plan : `MonitoringPlan`. La matrice prend la largeur des bandes de la page Home du profil (baseline du 01/12/2026 : x de 6 à 1055, colonne de droite de 1055 à 1325). Tests : `test.unittest.MonitoringPlanTest` (images JPEG présentes, à la taille des vignettes, chaque vignette dans une seule cellule, sans chevauchement ; géométrie lue dans le profil : la matrice couvre les anciennes bandes et s'arrête à la colonne de droite) et `test.unittest.OrganizeMonitoringTest` (Rhapsody simulé : page fermée puis rouverte, ordre fond puis vignettes, stéréotype des hyperliens masqué, commentaire de fond repris sans doublon, colonne de droite intacte, rien de modifié si une image manque, adresse de la documentation).
 
-### 2.2 UpdateAnalysisTables : tables de la page Analysis Tables
+### 2.2 UpdateAnalysisTables : tables et page Analysis Tables
 
-Les 12 tables de la page suivent la table de référence **Operational ICD** du profil SafranML v2 :
+La page présente **20 tables** (demande du 04/12/2026) : les 12 tables d'origine et 8 tables qui fonctionnaient sans vignette. Toutes suivent la table de référence **Operational ICD** du profil SafranML v2 :
 
 - noms avec le suffixe `_SafranMLv2_Layout` et `_SafranMLv2_View` ; le texte des vignettes ne change pas ;
 - chaque lien de la page ouvre la table mise à jour : un lien qui ouvrait une autre vue est redirigé. C'était le cas de **Operational ICD**, qui ouvrait l'ancienne vue `Operational ICD View` du dossier `TBD`, et de **Logical ICD**, dont la vignette vient d'une table de l'ancien profil ;
@@ -108,4 +111,26 @@ Les 12 tables de la page suivent la table de référence **Operational ICD** du 
 - termes du profil v2 dans les motifs : `OperatingMode`, `ActivatedFunction`, `Flow_Port`, `LogicalPortRealization`, fonctions des `FunctionalSystem` ;
 - getters protégés : test `instanceof` avant tout cast, contrôle des valeurs nulles, sans doublon.
 
-Plan détaillé, table par table : `AnalysisTablesPlan`. Tests : `test.unittest.AnalysisTablesPlanTest` ; ils compilent tous les getters et testent ceux des ICD avec Mockito.
+Les 8 tables ajoutées sont rangées dans `OK/Analysis Tables Page` ; une vignette (hyperlien vers la table) est créée pour chacune :
+
+| Table | Alignement sur le profil v2 |
+|---|---|
+| Function | la colonne « Invokes Function » (stéréotype `Invokes`, absent du profil v2) devient « Referenced Functions » : les fonctions réutilisées par la fonction, via ses Function References (généralisation References Function) |
+| Function Flow | la colonne « Function » donne les fonctions aux deux bouts du Functional Flow (elle cherchait des arguments typés par le flux) |
+| System Flow | la colonne « Conceptual System » (`ContinuousPort`, `ConceptualSystem` de l'ancien profil) devient « System » : Logical System, Operational System ou Stakeholder aux deux bouts du flux |
+| Functional ICD | ses 9 colonnes sont gardées (getters déjà conformes) |
+| FICD | une ligne par Flow Port de fonction (motif `Package*,{fct}Function+,{port}Flow_Port`) : fonction, port, type, direction, stéréotypes ; les fonctions v2 n'ont plus d'Arguments |
+| Functional Decomposition, Function Allocation, Acronym | déjà conformes : renommées ; Function Allocation quitte `TBD` |
+
+La vue en double « Table Décomposition Fonctionnelle et Allocation Organique » (même layout que Functional Decomposition) est rangée dans `NOK`.
+
+Page : une matrice **Viewpoints × nature de table**, dans le style de la page Home.
+
+![Aperçu de la page Analysis Tables](analysis_tables_matrice.png)
+
+- Colonnes : Elements & Breakdowns, Interfaces & Flows, Traceability & Allocation ; lignes : Operational, Functional, Logical, Technical.
+- Même mécanisme que la Home : fond = commentaire « Analysis Tables Background » du package Monitoring affiché par son image ; une vignette image par table (stéréotype masqué) ; images JPEG ; page fermée pendant la mise en page puis rouverte. Code commun : `ImagePage`.
+- La matrice part du coin de la page et recouvre les anciennes bandes, qui sont retirées ; le lien **Home** de la page, à droite, n'est pas touché.
+- Images dans `SafranArchitectureProfile/Icons/AnalysisTables`, positions dans `AnalysisTablesPlan.PAGE_TILES` (à régénérer ensemble).
+
+Plan détaillé, table par table : `AnalysisTablesPlan`. Tests : `test.unittest.AnalysisTablesPlanTest` (getters compilés, colonnes visées, images de la page) et `test.unittest.OrganizeMonitoringTest` (Rhapsody simulé : rangement, vignettes créées, FICD, Function, vue en double, page en matrice).

@@ -10,6 +10,11 @@ import java.util.Map;
  * SafranML v2. Donnees pures (aucune dependance a Rhapsody) : le programme
  * UpdateAnalysisTables les applique, AnalysisTablesPlanTest les verifie.
  *
+ * <p><b>20 tables</b> (demande du 04/12/2026) : les 12 tables d'origine de la page et 8 tables
+ * qui fonctionnaient sans vignette (Function, Function Flow, System Flow, Functional ICD, FICD,
+ * Functional Decomposition, Function Allocation, Acronym). Elles sont rangees dans
+ * OK/Analysis Tables Page et presentees en matrice, comme la page Home.</p>
+ *
  * <p><b>Regles communes</b> :</p>
  * <ul>
  *   <li>noms : suffixe _SafranMLv2_Layout et _SafranMLv2_View ;</li>
@@ -44,12 +49,46 @@ public final class AnalysisTablesPlan {
 	/**
 	 * Getter d'une colonne.
 	 *
-	 * @param header   nom actuel de la colonne, verifie avant modification
+	 * @param header   nom de la colonne apres renommage, verifie avant modification
 	 * @param cellType type de cellule
 	 * @param code     corps Java du getter (variable d'entree : cellElement)
+	 * @param convert  la colonne n'est pas encore une colonne User Defined Method : elle le devient
 	 */
-	public record Getter(String header, String cellType, String code) {
+	public record Getter(String header, String cellType, String code, boolean convert) {
+
+		/** Getter d'une colonne qui est deja une colonne User Defined Method. */
+		public Getter(String header, String cellType, String code) {
+			this(header, cellType, code, false);
+		}
 	}
+
+	/**
+	 * Lignes et colonnes reprises pour le profil v2, en plus du TableUpdate (FICD : lignes
+	 * definies par un motif de contexte au lieu d'un type d'element).
+	 *
+	 * @param base              racine du nom de la table
+	 * @param clearElementTypes types d'elements retires (le motif de contexte definit les lignes)
+	 * @param columnContexts    labels du motif de contexte des colonnes, par indice
+	 */
+	public record Restructure(String base, boolean clearElementTypes, Map<Integer, String> columnContexts) {
+	}
+
+	/**
+	 * Vignette de la page Analysis Tables.
+	 *
+	 * @param label libelle de la table (celui de TableUpdate), ecrit dans l'image
+	 * @param image fichier JPEG du dossier PAGE_IMAGE_DIR
+	 * @param x     bord gauche, en coordonnees de la page
+	 * @param y     bord haut
+	 * @param w     largeur en pixels (celle de l'image)
+	 * @param h     hauteur en pixels (celle de l'image)
+	 */
+	public record PageTile(String label, String image, int x, int y, int w, int h) {
+	}
+
+	/** Type et propriete d'une colonne User Defined Method (constantes de IRPTableLayout.Column). */
+	public static final String USER_DEFINED_METHOD = "User Defined Method";
+	public static final String IMPLEMENTATION = "Implementation...";
 
 	/**
 	 * Mise a jour d'une table de la page Analysis Tables.
@@ -319,6 +358,95 @@ public final class AnalysisTablesPlan {
 			return ports;
 			""";
 
+	/** Function : fonctions reutilisees (remplace "Invokes Function", stereotype absent du profil v2). */
+	private static final String FUNCTION_REFERENCED = """
+			// Fonctions reutilisees par la fonction de la ligne (profil v2) : chaque Function Reference
+			// qu'elle contient pointe vers la fonction definie ailleurs par une generalisation References Function.
+			// Remplace "Invokes Function" : le stereotype Invokes de l'ancien profil n'existe plus.
+			if (!(cellElement instanceof IRPClass)) {
+			    return null;
+			}
+			ArrayList<IRPModelElement> referenced = new ArrayList<IRPModelElement>();
+			for (Object o : cellElement.getNestedElements().toList()) {
+			    if (!(o instanceof IRPClass)) {
+			        continue;
+			    }
+			    for (Object g : ((IRPClass) o).getGeneralizations().toList()) {
+			        if (!(g instanceof IRPGeneralization)) {
+			            continue;
+			        }
+			        IRPGeneralization generalization = (IRPGeneralization) g;
+			        IRPStereotype st = generalization.getNewTermStereotype();
+			        if (st != null && "ReferencesFunction".equals(st.getName())) {
+			            IRPClassifier definition = generalization.getBaseClass();
+			            if (definition != null && !referenced.contains(definition)) {
+			                referenced.add(definition);
+			            }
+			        }
+			    }
+			}
+			return referenced;
+			""";
+
+	/** Corps commun "elements de New Term donne aux deux extremites du flux de la ligne". */
+	private static String flowEnds(String what, String terms) {
+		return """
+				// %1$s aux deux extremites du flux de la ligne : proprietaire du Flow Port,
+				// ou element relie directement si le flux n'a pas de port (une partie : sa classe)
+				if (!(cellElement instanceof IRPFlow)) {
+				    return null;
+				}
+				IRPFlow flow = (IRPFlow) cellElement;
+				List<String> terms = Arrays.asList(%2$s);
+				ArrayList<IRPModelElement> found = new ArrayList<IRPModelElement>();
+				for (int end = 1; end <= 2; end++) {
+				    IRPSysMLPort port = end == 1 ? flow.getEnd1SysMLPort() : flow.getEnd2SysMLPort();
+				    IRPModelElement element = port != null ? port.getOwner() : (end == 1 ? flow.getEnd1() : flow.getEnd2());
+				    if (element instanceof IRPInstance) {
+				        element = ((IRPInstance) element).getOtherClass();
+				    }
+				    IRPStereotype st = element != null ? element.getNewTermStereotype() : null;
+				    if (st != null && terms.contains(st.getName()) && !found.contains(element)) {
+				        found.add(element);
+				    }
+				}
+				return found;
+				""".formatted(what, terms);
+	}
+
+	/** FICD : type d'un Flow Port de fonction. */
+	private static final String FICD_TYPE = """
+			// Type du Flow Port de la ligne (port SysML d'une fonction)
+			if (!(cellElement instanceof IRPSysMLPort)) {
+			    return null;
+			}
+			return ((IRPSysMLPort) cellElement).getType();
+			""";
+
+	/** FICD : direction d'un Flow Port de fonction. */
+	private static final String FICD_DIRECTION = """
+			// Direction du Flow Port de la ligne : entree ou sortie de la fonction
+			if (!(cellElement instanceof IRPSysMLPort)) {
+			    return null;
+			}
+			return ((IRPSysMLPort) cellElement).getPortDirection();
+			""";
+
+	/** FICD : stereotypes ajoutes (hors New Term) d'un Flow Port de fonction. */
+	private static final String FICD_STEREOTYPES = """
+			// Stereotypes ajoutes au Flow Port de la ligne (son New Term Flow Port est deja connu)
+			if (!(cellElement instanceof IRPSysMLPort)) {
+			    return null;
+			}
+			ArrayList<IRPModelElement> stereotypeList = new ArrayList<IRPModelElement>();
+			for (Object o : cellElement.getStereotypes().toList()) {
+			    if (o instanceof IRPStereotype && ((IRPStereotype) o).getIsNewTerm() == 0) {
+			        stereotypeList.add((IRPStereotype) o);
+			    }
+			}
+			return stereotypeList;
+			""";
+
 	// ------------------------------------------------------------------ tables
 
 	/** Motif du layout de reference, inchange. */
@@ -394,7 +522,114 @@ public final class AnalysisTablesPlan {
 					"{pkg}Package+,{TC}TechnicalComponent+,{TP}TechnicalPort,"
 							+ "{dep}references:.metaclass(Dependency).stereotype(LogicalPortRealization),"
 							+ "{RealizedLP}to:,{LS}owner:",
-					Map.of(3, "Logical System"), Map.of(), Map.of()));
+					Map.of(3, "Logical System"), Map.of(), Map.of()),
+			// ---- tables ajoutees a la page (04/12/2026), alignees sur le profil v2
+			// Function : "Invokes Function" (stereotype absent du profil v2) -> fonctions reutilisees
+			new TableUpdate("Function", "Function", "FunctionLayout", "Function", null, null, null,
+					Map.of(2, "Referenced Functions"),
+					Map.of(2, new Getter("Referenced Functions", LIST, FUNCTION_REFERENCED, true)), Map.of()),
+			// Function Flow : un Functional Flow relie des Flow Ports ; la colonne donne les fonctions aux bouts
+			new TableUpdate("Function Flow", "Function Flow", "FunctionFlowLayout", "FunctionFlow", null, null, null,
+					Map.of(), Map.of(1, new Getter("Function", LIST,
+							flowEnds("Fonctions", "\"Function_\", \"FunctionWithReference\""))), Map.of()),
+			// System Flow : ContinuousPort / ConceptualSystem (ancien profil) -> systemes aux bouts du flux
+			new TableUpdate("System Flow", "System Flow", "SystemFlowLayout", "SystemFlow", null, null, null,
+					Map.of(2, "System"), Map.of(2, new Getter("System", LIST, flowEnds("Systemes",
+							"\"LogicalSystem\", \"LogicalSystemWithReference\", \"OperationalSystem\", \"Stakeholder\""))),
+					Map.of()),
+			// Functional ICD : 9 colonnes gardees (getters deja conformes), renommee seulement
+			new TableUpdate("Functional ICD", "Functional ICD View", "Functional ICD Layout", "FunctionalICD", null, null,
+					null, Map.of(), Map.of(), Map.of()),
+			// FICD : une ligne par Flow Port de fonction (les fonctions v2 n'ont plus d'Arguments)
+			new TableUpdate("FICD", "FICD", "FICDLayout", "FICD", null, null, "Package*,{fct}Function+,{port}Flow_Port",
+					Map.of(0, "Function", 1, "Flow Port"),
+					Map.of(2, new Getter("Type", MODEL_ELEMENT, FICD_TYPE, true),
+							3, new Getter("Direction", STRING, FICD_DIRECTION),
+							4, new Getter("Stereotype", LIST, FICD_STEREOTYPES)), Map.of()),
+			new TableUpdate("Functional Decomposition", "Functional Decomposition View", "Functional Decomposition Layout",
+					"FunctionalDecomposition", null, null, null, Map.of(), Map.of(), Map.of()),
+			// Function Allocation : rangee jusqu'ici dans TBD
+			new TableUpdate("Function Allocation", "Table Functions components allocation",
+					"Layout Functions Components allocation", "FunctionAllocation", null, null, null, Map.of(), Map.of(),
+					Map.of()),
+			new TableUpdate("Acronym", "Acronym Table View", "AcronymTableLayout", "Acronym", null, null, null, Map.of(),
+					Map.of(), Map.of()));
+
+	/** Restructurations (lignes et contextes de colonnes), par racine de nom. */
+	public static final List<Restructure> RESTRUCTURES = List.of(
+			// FICD : les lignes sont donnees par le motif de contexte ; chaque colonne lit le port
+			new Restructure("FICD", true, Map.of(0, "port", 1, "port", 2, "port", 3, "port", 4, "port")));
+
+	/** Restructuration d'une table, ou null. */
+	public static Restructure restructureOf(String base) {
+		return RESTRUCTURES.stream().filter(r -> r.base().equals(base)).findFirst().orElse(null);
+	}
+
+	/** Dossier des tables de la page, relatif a Monitoring. */
+	public static final String PAGE_FOLDER = "OK/Analysis Tables Page";
+
+	/**
+	 * Vue en double de Functional Decomposition (meme layout), rangee dans NOK. Nom ecrit avec
+	 * l'echappement \u00e9 : fichier source en ASCII.
+	 */
+	public static final String DUPLICATE_VIEW = "Table D\u00e9composition Fonctionnelle et Allocation Organique";
+
+	// ------------------------------------------------------------------ page Analysis Tables
+
+	/** Diagramme de la page. */
+	public static final String PAGE = "Analysis Tables";
+
+	/** Dossier des images de la page, relatif au dossier du projet profil (celui du .rpyx). */
+	public static final String PAGE_IMAGE_DIR = "Icons/AnalysisTables";
+
+	/** Fond de la matrice (en-tetes, cellules), en JPEG comme toutes les images de page. */
+	public static final String PAGE_BACKGROUND = "Background.jpg";
+
+	/** Commentaire du package Monitoring qui porte le fond, affiche par son image seule. */
+	public static final String PAGE_BACKGROUND_COMMENT = "Analysis Tables Background";
+
+	/**
+	 * Emplacement du fond : depuis le coin de la page, comme les anciennes bandes (x de 0 a 1080,
+	 * y de 0 a 639), qu'il recouvre donc entierement. Le lien Home (x = 1116) reste a droite.
+	 */
+	public static final int MATRIX_X = 0;
+	public static final int MATRIX_Y = 0;
+	public static final int MATRIX_W = 1098;
+	public static final int MATRIX_H = 686;
+
+	/**
+	 * Vignettes de la matrice, ligne par ligne (Operational, Functional, Logical, Technical) et
+	 * colonne par colonne (Elements & Breakdowns, Interfaces & Flows, Traceability & Allocation).
+	 * Positions calculees avec les images (outil analysis_grid.py) : ne pas les modifier sans
+	 * regenerer les images.
+	 */
+	public static final List<PageTile> PAGE_TILES = List.of(
+			new PageTile("Stakeholders", "Stakeholders.jpg", 162, 67, 97, 94),
+			new PageTile("Use Case", "UseCase.jpg", 310, 67, 97, 94),
+			new PageTile("Operational ICD", "OperationalIcd.jpg", 559, 67, 114, 94),
+			new PageTile("Function covered by Use Case", "FunctionCoveredByUseCase.jpg", 876, 60, 143, 109),
+			new PageTile("Function", "Function.jpg", 162, 253, 97, 94),
+			new PageTile("Functional Decomposition", "FunctionalDecomposition.jpg", 304, 246, 109, 109),
+			new PageTile("Function Flow", "FunctionFlow.jpg", 475, 195, 104, 94),
+			new PageTile("System Flow", "SystemFlow.jpg", 656, 195, 97, 94),
+			new PageTile("Functional ICD", "FunctionalIcd.jpg", 474, 311, 107, 94),
+			new PageTile("FICD", "Ficd.jpg", 656, 311, 97, 94),
+			new PageTile("Function Allocation", "FunctionAllocation.jpg", 880, 195, 136, 94),
+			new PageTile("Mode and Function Traceability", "ModeAndFunctionTraceability.jpg", 880, 304, 135, 108),
+			new PageTile("Logical System", "LogicalSystem.jpg", 154, 439, 111, 94),
+			new PageTile("Acronym", "Acronym.jpg", 310, 439, 97, 94),
+			new PageTile("Logical ICD", "LogicalIcd.jpg", 568, 439, 97, 94),
+			new PageTile("Logical System Function", "LogicalSystemFunction.jpg", 892, 432, 111, 109),
+			new PageTile("Technical Component", "TechnicalComponent.jpg", 209, 573, 150, 94),
+			new PageTile("Technical ICD", "TechnicalIcd.jpg", 566, 573, 101, 94),
+			new PageTile("Logical Technical Systems Realization", "LogicalTechnicalSystemsRealization.jpg", 812,
+					560, 124, 120),
+			new PageTile("Technical Ports Realization", "TechnicalPortsRealization.jpg", 966, 566, 111, 109));
+
+	/** Table d'un libelle de vignette (TABLES) ou null. */
+	public static TableUpdate byLabel(String label) {
+		return TABLES.stream().filter(t -> t.label().equals(label)).findFirst().orElse(null);
+	}
 
 	/** Labels utilises dans un motif : "{xx}" en tete d'un terme. */
 	public static List<String> labels(String pattern) {

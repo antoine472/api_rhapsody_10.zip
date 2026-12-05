@@ -48,7 +48,7 @@ import tools.UpdateRedefinedPorts;
 
 public class SafranProfilePlugin extends RPUserPlugin {
 
-	private static final String BUILD_VERSION = "20261124_17-00";
+	private static final String BUILD_VERSION = "20261203_16-40";
 
 	private static RhapsodyLogger rhpLog = RhapsodyLogger.getInstance();
 

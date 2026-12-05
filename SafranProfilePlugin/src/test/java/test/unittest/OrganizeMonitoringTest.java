@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -30,6 +31,7 @@ import org.mockito.InOrder;
 import com.telelogic.rhapsody.core.HYPNameType;
 import com.telelogic.rhapsody.core.IRPApplication;
 import com.telelogic.rhapsody.core.IRPCollection;
+import com.telelogic.rhapsody.core.IRPComment;
 import com.telelogic.rhapsody.core.IRPDiagram;
 import com.telelogic.rhapsody.core.IRPGraphElement;
 import com.telelogic.rhapsody.core.IRPGraphNode;
@@ -42,6 +44,9 @@ import com.telelogic.rhapsody.core.IRPTableLayout;
 import com.telelogic.rhapsody.core.IRPTableView;
 import com.telelogic.rhapsody.core.RhapsodyRuntimeException;
 
+import test.manual.AnalysisTablesPlan;
+import test.manual.AnalysisTablesPlan.PageTile;
+import test.manual.AnalysisTablesPlan.TableUpdate;
 import test.manual.MonitoringPlan;
 import test.manual.MonitoringPlan.DiagramIndex;
 import test.manual.MonitoringPlan.HomeTile;
@@ -55,9 +60,13 @@ import tools.OpenToolDocumentation;
  *   <li>erreurs de Rhapsody : getItsTableLayout() d'une vue sans layout (Circuit diagrams)
  *       leve "Erreur non specifiee" et arretait tout le programme ;</li>
  *   <li>page Home en matrice : anciennes vignettes et anciennes bandes retirees, fond pose
- *       avant les vignettes, colonne de droite intacte, rien de modifie si une image manque ;</li>
+ *       avant les vignettes (commentaire affiche par son image, repris d'un passage a
+ *       l'autre, sans doublon), colonne de droite intacte, rien de modifie si une image
+ *       manque, page fermee pendant la mise en page puis rouverte ;</li>
  *   <li>nouvelle adresse de la vignette Tool Documentation ;</li>
- *   <li>liens de la page Analysis Tables : chacun ouvre la table mise a jour.</li>
+ *   <li>liens de la page Analysis Tables : chacun ouvre la table mise a jour ;</li>
+ *   <li>tables ajoutees a la page Analysis Tables : rangement, vignette creee, FICD restructuree,
+ *       colonne Invokes Function remplacee, vue en double dans NOK, page en matrice.</li>
  * </ul>
  */
 public class OrganizeMonitoringTest {
@@ -255,6 +264,14 @@ public class OrganizeMonitoringTest {
 		return ge;
 	}
 
+	private static IRPComment comment(String name, String guid) {
+		IRPComment c = mock(IRPComment.class);
+		when(c.getName()).thenReturn(name);
+		when(c.getGUID()).thenReturn(guid);
+		when(c.getMetaClass()).thenReturn("Comment");
+		return c;
+	}
+
 	private static IRPHyperLink hyperLink(String guid) {
 		IRPHyperLink l = mock(IRPHyperLink.class);
 		when(l.getGUID()).thenReturn(guid);
@@ -275,7 +292,11 @@ public class OrganizeMonitoringTest {
 		final IRPApplication app = mock(IRPApplication.class);
 		final IRPDiagram home = mock(IRPDiagram.class);
 		final IRPCollection removed = mock(IRPCollection.class);
+		/** Dessin d'une vignette. */
 		final IRPGraphNode node = mock(IRPGraphNode.class);
+		/** Commentaire de fond cree par le programme, et son dessin. */
+		final IRPComment background = comment(MonitoringPlan.HOME_BACKGROUND_COMMENT, "GUID-BG");
+		final IRPGraphNode backgroundNode = mock(IRPGraphNode.class);
 		final Map<String, IRPHyperLink> links = new HashMap<>();
 		final IRPGraphElement domainTile;
 		final IRPGraphElement flowchartTile;
@@ -284,12 +305,16 @@ public class OrganizeMonitoringTest {
 		final IRPGraphElement rightPanel;
 		final IRPGraphElement rightPanelMisread;
 		final IRPGraphElement documentationTile;
+		final IRPGraphElement checkModelTile;
 		final IRPGraphElement unknownShape;
 
 		HomeFixture() {
 			when(home.getName()).thenReturn("Home");
 			when(app.createNewCollection()).thenReturn(removed);
 			when(home.addNewNodeForElement(any(), anyInt(), anyInt(), anyInt(), anyInt())).thenReturn(node);
+			when(home.addNewNodeForElement(eq(background), anyInt(), anyInt(), anyInt(), anyInt()))
+					.thenReturn(backgroundNode);
+			when(monitoring.addNewAggr("Comment", MonitoringPlan.HOME_BACKGROUND_COMMENT)).thenReturn(background);
 			// toutes les tables d'index, rangees dans A - Operational, chacune avec sa vignette
 			List<Object> views = new ArrayList<>();
 			for (DiagramIndex d : MonitoringPlan.DIAGRAM_INDEX_TABLES) {
@@ -310,9 +335,11 @@ public class OrganizeMonitoringTest {
 			rightPanelMisread = graphic(null, 6, 5, 179, 852);
 			when(rightPanelMisread.getPropertyValue("Format.Rectangle.Fill.FillColor")).thenReturn("230,230,230");
 			documentationTile = graphic(hyperLink(OpenToolDocumentation.DOCUMENTATION_LINK_GUID), 1120, 30, 158, 165);
+			// Check Model : commentaire affiche par son image, dans la colonne de droite
+			checkModelTile = graphic(comment("Check Model", "GUID-CHECK"), 1130, 314, 163, 165);
 			unknownShape = graphic(null);
 			IRPCollection all = coll(domainTile, flowchartTile, band, bandTitle, rightPanel, rightPanelMisread,
-					documentationTile, unknownShape);
+					documentationTile, checkModelTile, unknownShape);
 			when(home.getGraphicalElements()).thenReturn(all);
 			root(home);
 		}
@@ -344,14 +371,23 @@ public class OrganizeMonitoringTest {
 		verify(f.removed, never()).addGraphicalItem(f.rightPanel);
 		verify(f.removed, never()).addGraphicalItem(f.rightPanelMisread);
 		verify(f.removed, never()).addGraphicalItem(f.documentationTile);
+		verify(f.removed, never()).addGraphicalItem(f.checkModelTile);
 		verify(f.removed, never()).addGraphicalItem(f.unknownShape);
-		// ordre : retrait, fond, puis vignettes (dessinees au-dessus du fond)
+		// ordre : page fermee, retrait, fond, vignettes (dessinees au-dessus du fond), page rouverte
 		InOrder order = inOrder(f.home);
+		order.verify(f.home).closeDiagram();
 		order.verify(f.home).removeGraphElements(f.removed);
-		order.verify(f.home).addImage(new File(dir.toFile(), MonitoringPlan.HOME_BACKGROUND).getPath(),
-				MonitoringPlan.MATRIX_X, MonitoringPlan.MATRIX_Y, MonitoringPlan.MATRIX_W, MonitoringPlan.MATRIX_H);
+		order.verify(f.home).addNewNodeForElement(f.background, MonitoringPlan.MATRIX_X, MonitoringPlan.MATRIX_Y,
+				MonitoringPlan.MATRIX_W, MonitoringPlan.MATRIX_H);
 		order.verify(f.home, times(MonitoringPlan.HOME_TILES.size()))
-				.addNewNodeForElement(any(), anyInt(), anyInt(), anyInt(), anyInt());
+				.addNewNodeForElement(any(IRPHyperLink.class), anyInt(), anyInt(), anyInt(), anyInt());
+		order.verify(f.home).openDiagram();
+		// fond : commentaire cree dans Monitoring, affiche par son image JPEG seule ; jamais d'image libre
+		verify(monitoring).addNewAggr("Comment", MonitoringPlan.HOME_BACKGROUND_COMMENT);
+		verify(f.backgroundNode).setSelectedImage(new File(dir.toFile(), MonitoringPlan.HOME_BACKGROUND).getPath());
+		verify(f.backgroundNode).setImageLayout("Image Only Without Name");
+		verify(f.backgroundNode).setGraphicalProperty("Width", String.valueOf(MonitoringPlan.MATRIX_W));
+		verify(f.home, never()).addImage(anyString(), anyInt(), anyInt(), anyInt(), anyInt());
 		// chaque vignette a sa place, Operational Flowchart n'est pas reposee
 		for (HomeTile t : MonitoringPlan.HOME_TILES) {
 			verify(f.home).addNewNodeForElement(f.links.get(t.view()), t.x(), t.y(), t.w(), t.h());
@@ -365,6 +401,9 @@ public class OrganizeMonitoringTest {
 		verify(f.node, times(n)).setImageLayout("Image Only Without Name");
 		verify(f.node, times(n)).setPropertyValue("General.Graphics.ImageOnlyShowName", "False");
 		verify(f.node, times(n)).setPropertyValue("General.Graphics.EnableImageView", "True");
+		// stereotype de l'hyperlien masque (New Terms ...TableViewHyperLink affiches au-dessus de l'image)
+		verify(f.node, times(n)).setGraphicalProperty("ShowStereotype", "None");
+		verify(f.node, never()).setPropertyValue(eq("ObjectModelGe.HyperLink.ShowStereotype"), anyString());
 		assertEquals(0, job.errors());
 	}
 
@@ -375,9 +414,10 @@ public class OrganizeMonitoringTest {
 		OrganizeMonitoring job = new OrganizeMonitoring(f.app, monitoring, false);
 		job.layoutHome(imageDir(false).toString());
 
+		verify(f.home, never()).closeDiagram();
 		verify(f.home, never()).removeGraphElements(any());
-		verify(f.home, never()).addImage(anyString(), anyInt(), anyInt(), anyInt(), anyInt());
 		verify(f.home, never()).addNewNodeForElement(any(), anyInt(), anyInt(), anyInt(), anyInt());
+		verify(monitoring, never()).addNewAggr(anyString(), anyString());
 		assertEquals(1, job.errors());
 		assertTrue(job.report().stream().anyMatch(l -> l.contains("images introuvables")));
 	}
@@ -389,14 +429,157 @@ public class OrganizeMonitoringTest {
 		OrganizeMonitoring job = new OrganizeMonitoring(f.app, monitoring, true);
 		job.layoutHome(imageDir(true).toString());
 
+		verify(f.home, never()).closeDiagram();
+		verify(f.home, never()).openDiagram();
 		verify(f.home, never()).removeGraphElements(any());
-		verify(f.home, never()).addImage(anyString(), anyInt(), anyInt(), anyInt(), anyInt());
 		verify(f.home, never()).addNewNodeForElement(any(), anyInt(), anyInt(), anyInt(), anyInt());
+		verify(monitoring, never()).addNewAggr(anyString(), anyString());
+		assertTrue(job.report().contains("  fond : commentaire 'Home Background' a creer"), job.report().toString());
 		assertTrue(job.report().contains(
-				"  page Home : 2 vignette(s) de table d'index et 2 element(s) de decor retires"), job.report().toString());
+				"  page Home : 2 vignette(s) de table et 2 element(s) de decor retires"), job.report().toString());
 		HomeTile domain = MonitoringPlan.homeTileOf("Domain Diagram");
 		assertTrue(job.report().contains("  vignette 'Domain Diagram' -> " + domain.x() + "," + domain.y() + " "
 				+ domain.w() + "x" + domain.h()), job.report().toString());
+	}
+
+	@Test
+	void stereotypeIsHiddenThroughThePropertyWhenTheGraphicalPropertyIsRefused() throws IOException {
+		HomeFixture f = new HomeFixture();
+		Path dir = imageDir(true);
+		doThrow(new RhapsodyRuntimeException("Erreur non specifiee")).when(f.node)
+				.setGraphicalProperty("ShowStereotype", "None");
+		// hyperlien avec New Term : ses proprietes sont rangees sous le nom du New Term
+		when(f.links.get("Use Case diagrams").getUserDefinedMetaClass()).thenReturn("UseCaseDiagramTableViewHyperLink");
+
+		OrganizeMonitoring job = new OrganizeMonitoring(f.app, monitoring, false);
+		job.layoutHome(dir.toString());
+
+		verify(f.node).setPropertyValue("ObjectModelGe.UseCaseDiagramTableViewHyperLink.ShowStereotype", "None");
+		verify(f.node, times(MonitoringPlan.HOME_TILES.size() - 1))
+				.setPropertyValue("ObjectModelGe.HyperLink.ShowStereotype", "None");
+		assertTrue(job.report().stream().noneMatch(l -> l.contains("stereotype")), job.report().toString());
+		assertEquals(0, job.errors());
+	}
+
+	@Test
+	void tilesArePlacedEvenIfTheStereotypeCannotBeHidden() throws IOException {
+		HomeFixture f = new HomeFixture();
+		Path dir = imageDir(true);
+		doThrow(new RhapsodyRuntimeException("Erreur non specifiee")).when(f.node)
+				.setGraphicalProperty("ShowStereotype", "None");
+		doThrow(new RhapsodyRuntimeException("Erreur non specifiee")).when(f.node)
+				.setPropertyValue("ObjectModelGe.HyperLink.ShowStereotype", "None");
+
+		OrganizeMonitoring job = new OrganizeMonitoring(f.app, monitoring, false);
+		job.layoutHome(dir.toString());
+
+		// affichage seulement : chaque vignette garde son image, un seul avertissement
+		int n = MonitoringPlan.HOME_TILES.size();
+		verify(f.node, times(n)).setImageLayout("Image Only Without Name");
+		assertEquals(1, job.report().stream().filter(l -> l.contains("stereotype des vignettes laisse visible")).count(),
+				job.report().toString());
+		assertEquals(0, job.errors());
+	}
+
+	@Test
+	void backgroundCommentIsTakenOffThePageWhenItsImageIsRefused() throws IOException {
+		HomeFixture f = new HomeFixture();
+		Path dir = imageDir(true);
+		// le dessin du commentaire refuse l'image : il ne doit pas rester comme une grande note vide
+		doThrow(new RhapsodyRuntimeException("Cannot Create Object")).when(f.backgroundNode).setSelectedImage(anyString());
+
+		OrganizeMonitoring job = new OrganizeMonitoring(f.app, monitoring, false);
+		job.layoutHome(dir.toString());
+
+		verify(f.removed).addGraphicalItem(f.backgroundNode);
+		// une fois pour l'ancien contenu, une fois pour le commentaire pose a moitie
+		verify(f.home, times(2)).removeGraphElements(f.removed);
+		// les vignettes sont posees quand meme
+		verify(f.home, times(MonitoringPlan.HOME_TILES.size()))
+				.addNewNodeForElement(any(IRPHyperLink.class), anyInt(), anyInt(), anyInt(), anyInt());
+		assertEquals(1, job.errors());
+		assertTrue(job.report().contains("  ERREUR fond de la matrice : Cannot Create Object"), job.report().toString());
+		assertTrue(job.report().contains("  commentaire de fond retire de la page (image refusee)"),
+				job.report().toString());
+	}
+
+	@Test
+	void backgroundCommentOfAPreviousRunIsReusedAndPutBackUnderTheTiles() throws IOException {
+		HomeFixture f = new HomeFixture();
+		Path dir = imageDir(true);
+		IRPComment previous = comment(MonitoringPlan.HOME_BACKGROUND_COMMENT, "GUID-OLD");
+		IRPGraphElement previousDrawing = graphic(previous, 6, 5, 1049, 852);
+		IRPCollection all = coll(f.domainTile, f.band, f.rightPanel, previousDrawing);
+		when(f.home.getGraphicalElements()).thenReturn(all);
+		IRPCollection comments = coll(previous);
+		when(monitoring.getNestedElementsByMetaClass("Comment", 0)).thenReturn(comments);
+
+		OrganizeMonitoring job = new OrganizeMonitoring(f.app, monitoring, false);
+		job.layoutHome(dir.toString());
+
+		// l'ancien dessin est retire, le meme commentaire est repose sous les vignettes
+		verify(f.removed).addGraphicalItem(previousDrawing);
+		verify(monitoring, never()).addNewAggr(anyString(), anyString());
+		verify(previous, never()).deleteFromProject();
+		verify(f.home).addNewNodeForElement(previous, MonitoringPlan.MATRIX_X, MonitoringPlan.MATRIX_Y,
+				MonitoringPlan.MATRIX_W, MonitoringPlan.MATRIX_H);
+		assertTrue(job.report().contains("    ancien fond retire (commentaire 'Home Background')"),
+				job.report().toString());
+		assertEquals(0, job.errors());
+	}
+
+	@Test
+	void backgroundCommentDrawnInTheMatrixIsReusedEvenIfRhapsodyDoesNotListIt() throws IOException {
+		// cas du 04/12/2026 : le commentaire du 1er passage n'a pas ete retrouve dans Monitoring,
+		// le 2e passage en a cree un second. Son dessin dans la matrice suffit a le reconnaitre.
+		HomeFixture f = new HomeFixture();
+		Path dir = imageDir(true);
+		IRPComment previous = comment("comment_0", "GUID-OLD");
+		IRPGraphElement previousDrawing = graphic(previous, 6, 5, 1049, 852);
+		IRPCollection all = coll(f.domainTile, f.rightPanel, f.checkModelTile, previousDrawing);
+		when(f.home.getGraphicalElements()).thenReturn(all);
+		IRPCollection none = coll();
+		when(monitoring.getNestedElementsByMetaClass("Comment", 0)).thenReturn(none);
+
+		OrganizeMonitoring job = new OrganizeMonitoring(f.app, monitoring, false);
+		job.layoutHome(dir.toString());
+
+		verify(f.removed).addGraphicalItem(previousDrawing);
+		verify(f.removed, never()).addGraphicalItem(f.checkModelTile);
+		verify(monitoring, never()).addNewAggr(anyString(), anyString());
+		verify(f.home).addNewNodeForElement(previous, MonitoringPlan.MATRIX_X, MonitoringPlan.MATRIX_Y,
+				MonitoringPlan.MATRIX_W, MonitoringPlan.MATRIX_H);
+		assertTrue(job.report().contains("  fond pose : image du commentaire 'comment_0'"), job.report().toString());
+		assertEquals(0, job.errors());
+	}
+
+	@Test
+	void duplicateBackgroundCommentsLeftByPreviousRunsAreDeleted() throws IOException {
+		HomeFixture f = new HomeFixture();
+		Path dir = imageDir(true);
+		IRPComment first = comment(MonitoringPlan.HOME_BACKGROUND_COMMENT, "GUID-1");
+		IRPComment second = comment(MonitoringPlan.HOME_BACKGROUND_COMMENT, "GUID-2");
+		IRPGraphElement firstDrawing = graphic(first, 6, 5, 1049, 852);
+		IRPGraphElement secondDrawing = graphic(second, 6, 5, 1049, 852);
+		IRPCollection all = coll(f.domainTile, f.rightPanel, firstDrawing, secondDrawing);
+		when(f.home.getGraphicalElements()).thenReturn(all);
+		IRPCollection comments = coll(first, second);
+		when(monitoring.getNestedElementsByMetaClass("Comment", 0)).thenReturn(comments);
+
+		OrganizeMonitoring job = new OrganizeMonitoring(f.app, monitoring, false);
+		job.layoutHome(dir.toString());
+
+		// les deux dessins sont retires, le premier commentaire est repris, le second supprime
+		verify(f.removed).addGraphicalItem(firstDrawing);
+		verify(f.removed).addGraphicalItem(secondDrawing);
+		verify(first, never()).deleteFromProject();
+		verify(second).deleteFromProject();
+		verify(monitoring, never()).addNewAggr(anyString(), anyString());
+		verify(f.home).addNewNodeForElement(first, MonitoringPlan.MATRIX_X, MonitoringPlan.MATRIX_Y,
+				MonitoringPlan.MATRIX_W, MonitoringPlan.MATRIX_H);
+		assertTrue(job.report().contains("  commentaire de fond en double supprime : 'Home Background'"),
+				job.report().toString());
+		assertEquals(0, job.errors());
 	}
 
 	// ------------------------------------------------------------------ Tool Documentation
@@ -503,5 +686,191 @@ public class OrganizeMonitoringTest {
 
 		verify(link, never()).setTarget(any());
 		assertTrue(job.report().stream().anyMatch(l -> l.startsWith("  lien : ouvrait 'Operational ICD View'")));
+	}
+
+	// ------------------------------------------------------------------ tables ajoutees a la page Analysis Tables
+
+	@Test
+	void addedTableGetsItsTileLinkAndMovesToThePageFolder() {
+		IRPPackage pageFolder = pkg("Analysis Tables Page", "GUID-ATP");
+		when(ok.findNestedElement("Analysis Tables Page", "Package")).thenReturn(pageFolder);
+		IRPPackage other = pkg("Other Tables", "GUID-OTHER");
+		IRPTableView acronym = view("Acronym Table View", other);
+		when(acronym.getGUID()).thenReturn("GUID-ACRONYM");
+		IRPTableLayout acronymLayout = layout("AcronymTableLayout", other);
+		when(acronym.getItsTableLayout()).thenReturn(acronymLayout);
+		IRPHyperLink created = mock(IRPHyperLink.class);
+		when(acronym.addNewAggr("HyperLink", "Acronym")).thenReturn(created);
+		// une fois cree, l'hyperlien ouvre deja la table : pas de redirection
+		when(created.getTarget()).thenReturn(acronym);
+		root(acronym);
+
+		UpdateAnalysisTables job = new UpdateAnalysisTables(monitoring, false);
+		job.run();
+
+		verify(acronymLayout).setName("Acronym_SafranMLv2_Layout");
+		verify(acronym).setName("Acronym_SafranMLv2_View");
+		// vue et layout ranges avec les autres tables de la page
+		verify(acronym).setOwner(pageFolder);
+		verify(acronymLayout).setOwner(pageFolder);
+		// vignette creee : hyperlien vers la table, texte libre = libelle de la table
+		verify(created).setTarget(acronym);
+		verify(created).setDisplayOption(HYPNameType.RP_HYP_FREETEXT, "Acronym");
+		assertTrue(job.report().contains("  vignette creee : hyperlien 'Acronym'"), job.report().toString());
+	}
+
+	@Test
+	void ficdRowsBecomeTheFlowPortsOfFunctions() {
+		IRPApplication app = mock(IRPApplication.class);
+		IRPCollection none = coll();
+		when(app.createNewCollection()).thenReturn(none);
+		IRPTableView ficd = view("FICD", monitoring);
+		IRPTableLayout ficdLayout = layout("FICDLayout", monitoring);
+		when(ficd.getItsTableLayout()).thenReturn(ficdLayout);
+		// noms des colonnes tels que Rhapsody les rend (apres renommage)
+		when(ficdLayout.getColumnName(2)).thenReturn("Type");
+		when(ficdLayout.getColumnName(3)).thenReturn("Direction");
+		when(ficdLayout.getColumnName(4)).thenReturn("Stereotype");
+		root(ficd);
+
+		UpdateAnalysisTables job = new UpdateAnalysisTables(app, monitoring, false);
+		job.run();
+
+		TableUpdate t = AnalysisTablesPlan.byBase("FICD");
+		// lignes : le motif de contexte remplace le type d'element Argument
+		verify(ficdLayout).setElementTypes(none);
+		verify(ficdLayout).setPropertyValue(AnalysisTablesPlan.CONTEXT_PATTERN, t.contextPattern());
+		for (int i = 0; i < 5; i++) verify(ficdLayout).setColumnContext(i, "port");
+		verify(ficdLayout).setColumnName(0, "Function");
+		verify(ficdLayout).setColumnName(1, "Flow Port");
+		// Type : colonne Classifier convertie en User Defined Method ; Direction et Stereotype l'etaient deja
+		verify(ficdLayout).setColumnType(2, AnalysisTablesPlan.USER_DEFINED_METHOD);
+		verify(ficdLayout).setColumnProperty(2, AnalysisTablesPlan.IMPLEMENTATION);
+		verify(ficdLayout, never()).setColumnType(eq(3), anyString());
+		verify(ficdLayout, never()).setColumnType(eq(4), anyString());
+		verify(ficdLayout).setColumnImplementationCellType(4, AnalysisTablesPlan.LIST);
+		verify(ficdLayout).setColumnImplementationGetterCode(eq(3), contains("getPortDirection"));
+		assertEquals(0, job.errors());
+	}
+
+	@Test
+	void invokesFunctionColumnBecomesReferencedFunctions() {
+		IRPTableView function = view("Function", monitoring);
+		IRPTableLayout functionLayout = layout("FunctionLayout", monitoring);
+		when(function.getItsTableLayout()).thenReturn(functionLayout);
+		when(functionLayout.getColumnName(2)).thenReturn("Referenced Functions");
+		root(function);
+
+		new UpdateAnalysisTables(monitoring, false).run();
+
+		// renommage, conversion en User Defined Method, puis getter des Function References
+		InOrder order = inOrder(functionLayout);
+		order.verify(functionLayout).setColumnName(2, "Referenced Functions");
+		order.verify(functionLayout).setColumnType(2, AnalysisTablesPlan.USER_DEFINED_METHOD);
+		order.verify(functionLayout).setColumnProperty(2, AnalysisTablesPlan.IMPLEMENTATION);
+		order.verify(functionLayout).setColumnImplementationGetterCode(eq(2), contains("ReferencesFunction"));
+	}
+
+	@Test
+	void dryRunAcceptsTheGetterOfAColumnThatWillBeRenamed() {
+		IRPTableView systemFlow = view("System Flow", monitoring);
+		IRPTableLayout systemFlowLayout = layout("SystemFlowLayout", monitoring);
+		when(systemFlow.getItsTableLayout()).thenReturn(systemFlowLayout);
+		// en DRY, la colonne porte encore son ancien nom
+		when(systemFlowLayout.getColumnName(2)).thenReturn("Conceptual System");
+		root(systemFlow);
+
+		UpdateAnalysisTables job = new UpdateAnalysisTables(monitoring, true);
+		job.run();
+
+		assertTrue(job.report().contains("  getter colonne 2 'System' (List of model elements)"), job.report().toString());
+		assertTrue(job.report().stream().noneMatch(l -> l.contains("ATTENTION colonne 2")), job.report().toString());
+		verify(systemFlowLayout, never()).setColumnImplementationGetterCode(anyInt(), anyString());
+	}
+
+	@Test
+	void duplicateDecompositionViewGoesToNok() {
+		IRPTableView duplicate = view(AnalysisTablesPlan.DUPLICATE_VIEW, monitoring);
+		IRPTableLayout shared = layout("Functional Decomposition Layout", monitoring);
+		when(duplicate.getItsTableLayout()).thenReturn(shared);
+		root(duplicate);
+
+		UpdateAnalysisTables job = new UpdateAnalysisTables(monitoring, false);
+		job.run();
+
+		verify(duplicate).setOwner(nok);
+		assertTrue(job.report().stream().anyMatch(l -> l.startsWith("== Vue en double")), job.report().toString());
+	}
+
+	@Test
+	void viewWithTheDuplicateNameButAnotherLayoutStaysInPlace() {
+		IRPTableView other = view(AnalysisTablesPlan.DUPLICATE_VIEW, monitoring);
+		IRPTableLayout otherLayout = layout("Another Layout", monitoring);
+		when(other.getItsTableLayout()).thenReturn(otherLayout);
+		root(other);
+
+		UpdateAnalysisTables job = new UpdateAnalysisTables(monitoring, false);
+		job.run();
+
+		verify(other, never()).setOwner(any());
+		assertTrue(job.report().stream().anyMatch(l -> l.contains("layout inattendu (Another Layout)")),
+				job.report().toString());
+	}
+
+	/** Dossier temporaire avec le fond et les images des vignettes de la page (fichiers vides). */
+	private static Path pageImageDir() throws IOException {
+		Path dir = Files.createTempDirectory("analysis-grid");
+		Files.createFile(dir.resolve(AnalysisTablesPlan.PAGE_BACKGROUND));
+		for (PageTile t : AnalysisTablesPlan.PAGE_TILES) Files.createFile(dir.resolve(t.image()));
+		return dir;
+	}
+
+	@Test
+	void analysisTablesPageBecomesTheMatrixAndKeepsItsHomeLink() throws IOException {
+		IRPApplication app = mock(IRPApplication.class);
+		IRPCollection removed = mock(IRPCollection.class);
+		when(app.createNewCollection()).thenReturn(removed);
+		IRPDiagram page = mock(IRPDiagram.class);
+		when(page.getName()).thenReturn(AnalysisTablesPlan.PAGE);
+		IRPGraphNode node = mock(IRPGraphNode.class);
+		when(page.addNewNodeForElement(any(), anyInt(), anyInt(), anyInt(), anyInt())).thenReturn(node);
+		IRPComment background = comment(AnalysisTablesPlan.PAGE_BACKGROUND_COMMENT, "GUID-ATB");
+		when(monitoring.addNewAggr("Comment", AnalysisTablesPlan.PAGE_BACKGROUND_COMMENT)).thenReturn(background);
+		// Use Case : table de la page, avec sa vignette (hyperlien de la vue)
+		IRPHyperLink useCaseLink = hyperLink("LINK-UC");
+		IRPTableView useCase = view("UseCaseView", monitoring, useCaseLink);
+		when(useCase.getGUID()).thenReturn("GUID-UCV");
+		when(useCaseLink.getTarget()).thenReturn(useCase);
+		IRPTableLayout useCaseLayout = layout("UseCaseLayout", monitoring);
+		when(useCase.getItsTableLayout()).thenReturn(useCaseLayout);
+		// page actuelle : ancienne bande (depuis le coin de la page), ancienne vignette, lien Home a droite
+		IRPGraphElement band = graphic(null, 0, 0, 1080, 213);
+		IRPGraphElement oldTile = graphic(useCaseLink, 15, 90, 195, 33);
+		IRPGraphElement homeLink = graphic(hyperLink("LINK-HOME"), 1116, 20, 89, 72);
+		IRPCollection all = coll(band, oldTile, homeLink);
+		when(page.getGraphicalElements()).thenReturn(all);
+		root(useCase, page);
+		Path dir = pageImageDir();
+
+		UpdateAnalysisTables job = new UpdateAnalysisTables(app, monitoring, false);
+		job.run(dir.toString());
+
+		verify(removed).addGraphicalItem(band);
+		verify(removed).addGraphicalItem(oldTile);
+		verify(removed, never()).addGraphicalItem(homeLink);
+		// page fermee, ancien contenu retire, fond, vignette Use Case a sa place, page rouverte
+		PageTile uc = AnalysisTablesPlan.PAGE_TILES.stream().filter(x -> x.label().equals("Use Case")).findFirst().get();
+		InOrder order = inOrder(page);
+		order.verify(page).closeDiagram();
+		order.verify(page).removeGraphElements(removed);
+		order.verify(page).addNewNodeForElement(background, AnalysisTablesPlan.MATRIX_X, AnalysisTablesPlan.MATRIX_Y,
+				AnalysisTablesPlan.MATRIX_W, AnalysisTablesPlan.MATRIX_H);
+		order.verify(page).addNewNodeForElement(useCaseLink, uc.x(), uc.y(), uc.w(), uc.h());
+		order.verify(page).openDiagram();
+		verify(node).setSelectedImage(new File(dir.toFile(), uc.image()).getPath());
+		verify(page, never()).addImage(anyString(), anyInt(), anyInt(), anyInt(), anyInt());
+		// les autres tables n'existent pas dans ce modele simule : leurs vignettes sont signalees
+		assertEquals(AnalysisTablesPlan.PAGE_TILES.size() - 1, job.errors());
+		assertTrue(job.report().contains("  page Analysis Tables rouverte"), job.report().toString());
 	}
 }

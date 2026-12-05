@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -140,6 +141,35 @@ public class MonitoringPlanTest {
 		return ImageIO.read(p.toFile());
 	}
 
+	/**
+	 * Ecart toleree par canal entre deux couleurs qui doivent etre egales : les images sont en
+	 * JPEG (compression avec pertes). Les couleurs de la matrice different d'au moins 25.
+	 */
+	private static final int JPEG_TOLERANCE = 8;
+
+	private static void assertSameColor(int expected, int actual, String message) {
+		for (int shift : new int[] { 16, 8, 0 }) {
+			int e = (expected >> shift) & 0xff;
+			int a = (actual >> shift) & 0xff;
+			assertTrue(Math.abs(e - a) <= JPEG_TOLERANCE, message + String.format(" (#%06x / #%06x)",
+					expected & 0xffffff, actual & 0xffffff));
+		}
+	}
+
+	@Test
+	void homeImagesAreJpegBecauseRhapsodyDoesNotLoadPng() throws IOException {
+		// essai a la main du 04/12/2026 dans Rhapsody 10.0.3 : PNG refuse, JPEG affiche
+		List<String> files = new ArrayList<>();
+		files.add(MonitoringPlan.HOME_BACKGROUND);
+		for (HomeTile t : MonitoringPlan.HOME_TILES) files.add(t.image());
+		for (String file : files) {
+			assertTrue(file.endsWith(".jpg"), file);
+			byte[] head = Arrays.copyOf(Files.readAllBytes(IMAGES.resolve(file)), 2);
+			// marqueur de debut d'image JPEG : FF D8
+			assertTrue(head[0] == (byte) 0xFF && head[1] == (byte) 0xD8, "pas un JPEG : " + file);
+		}
+	}
+
 	@Test
 	void backgroundHasTheSizeOfTheMatrix() throws IOException {
 		BufferedImage bg = image(MonitoringPlan.HOME_BACKGROUND);
@@ -196,11 +226,11 @@ public class MonitoringPlanTest {
 			int cell = bg.getRGB(x0, y0);
 			for (int y = y0; y < y0 + t.h(); y++) {
 				for (int x = x0; x < x0 + t.w(); x++) {
-					assertEquals(cell, bg.getRGB(x, y), "vignette a cheval sur deux zones : " + t.view());
+					assertSameColor(cell, bg.getRGB(x, y), "vignette a cheval sur deux zones : " + t.view());
 				}
 			}
 			// le fond de la vignette est celui de la cellule : la vignette ne se voit pas comme un cadre
-			assertEquals(cell, image(t.image()).getRGB(0, 0), "fond different de la cellule : " + t.view());
+			assertSameColor(cell, image(t.image()).getRGB(0, 0), "fond different de la cellule : " + t.view());
 		}
 	}
 

@@ -1,11 +1,16 @@
 package test.manual;
 
+import java.io.File;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.telelogic.rhapsody.core.HYPNameType;
 import com.telelogic.rhapsody.core.IRPApplication;
+import com.telelogic.rhapsody.core.IRPCollection;
+import com.telelogic.rhapsody.core.IRPDiagram;
 import com.telelogic.rhapsody.core.IRPHyperLink;
 import com.telelogic.rhapsody.core.IRPModelElement;
 import com.telelogic.rhapsody.core.IRPPackage;
@@ -15,13 +20,15 @@ import com.telelogic.rhapsody.core.RhapsodyAppServer;
 import com.telelogic.rhapsody.core.RhapsodyRuntimeException;
 
 import test.manual.AnalysisTablesPlan.Getter;
+import test.manual.AnalysisTablesPlan.PageTile;
+import test.manual.AnalysisTablesPlan.Restructure;
 import test.manual.AnalysisTablesPlan.TableUpdate;
 import test.manual.MonitoringPlan.Kind;
 
 /**
- * Programme de test : met a jour les 12 tables posees en vignette sur la page
- * Monitoring::Analysis Tables, sur le modele de la table de reference Operational ICD
- * du profil SafranML v2 (plan et justification dans AnalysisTablesPlan).
+ * Programme de test : met a jour les 20 tables de la page Monitoring::Analysis Tables, sur le
+ * modele de la table de reference Operational ICD du profil SafranML v2 (plan et justification
+ * dans AnalysisTablesPlan), puis refait la page en matrice, comme la page Home.
  *
  * <p><b>Pour chaque table</b> :</p>
  * <ol>
@@ -36,13 +43,21 @@ import test.manual.MonitoringPlan.Kind;
  *       (cas de Operational ICD, qui ouvrait l'ancienne vue "Operational ICD View" du dossier
  *       TBD, et de Logical ICD, dont la vignette est reprise d'une table de l'ancien profil).</li>
  * </ol>
+ * <p>Les 8 tables ajoutees le 04/12/2026 sont rangees dans OK/Analysis Tables Page ; FICD est
+ * restructuree (une ligne par Flow Port de fonction) ; une vignette (hyperlien) est creee pour
+ * chaque table qui n'en a pas. La vue en double de Functional Decomposition est rangee dans NOK.</p>
  * <p>Puis la sous-requete FunctionQuery (fonctions de la table Function covered by Use Case)
  * est renommee et son motif corrige.</p>
+ * <p><b>Page</b> : anciennes bandes et anciennes vignettes retirees, fond pose (image du
+ * commentaire "Analysis Tables Background"), une vignette image par table. Images lues dans
+ * Icons/AnalysisTables a cote du .rpyx, ou dans le dossier donne en argument. Le lien Home de
+ * la page n'est pas touche.</p>
  *
  * <p><b>Ordre</b> : lancer d'abord OrganizeMonitoring (rangement), puis ce programme.
  * Idempotent : une table deja mise a jour est retrouvee par son nouveau nom.</p>
  *
- * <p><b>Arguments</b> : DRY affiche ce qui serait fait sans rien modifier.</p>
+ * <p><b>Arguments</b> : DRY affiche ce qui serait fait sans rien modifier. Un autre argument
+ * donne le dossier des images de la page (par defaut Icons/AnalysisTables a cote du .rpyx).</p>
  *
  * <p><b>Utilisation</b> : profil SafranArchitectureProfile ouvert dans Rhapsody, Run As,
  * Java Application (d'abord avec DRY). Une seule transaction : un Ctrl+Z annule tout.
@@ -53,6 +68,7 @@ public class UpdateAnalysisTables {
 	/** Vue de l'ancien profil qui porte aujourd'hui la vignette Logical ICD. */
 	static final String OLD_LOGICAL_ICD_TILE_VIEW = "LogicalICDView";
 
+	private final IRPApplication app;
 	private final IRPPackage monitoring;
 	private final boolean dryRun;
 	/** Compte rendu : chaque ligne est affichee tout de suite (progression visible meme en cas d'arret). */
@@ -60,13 +76,24 @@ public class UpdateAnalysisTables {
 	/** Nombre de tables laissees en l'etat a cause d'une erreur Rhapsody. */
 	private int errors;
 
-	public UpdateAnalysisTables(IRPPackage monitoring, boolean dryRun) {
+	public UpdateAnalysisTables(IRPApplication app, IRPPackage monitoring, boolean dryRun) {
+		this.app = app;
 		this.monitoring = monitoring;
 		this.dryRun = dryRun;
 	}
 
+	/** Sans application Rhapsody : ni types d'elements retires, ni page refaite (tests). */
+	public UpdateAnalysisTables(IRPPackage monitoring, boolean dryRun) {
+		this(null, monitoring, dryRun);
+	}
+
 	public static void main(String[] args) {
-		boolean dry = args.length > 0 && "DRY".equalsIgnoreCase(args[0]);
+		boolean dry = false;
+		String imageDir = null;
+		for (String a : args) {
+			if ("DRY".equalsIgnoreCase(a)) dry = true;
+			else imageDir = a;
+		}
 		IRPApplication app = RhapsodyAppServer.getActiveRhapsodyApplication();
 		if (app == null) {
 			System.out.println("Rhapsody n'est pas ouvert.");
@@ -77,11 +104,15 @@ public class UpdateAnalysisTables {
 			System.out.println("Package Monitoring introuvable : ouvrir le profil SafranArchitectureProfile.");
 			return;
 		}
-		UpdateAnalysisTables job = new UpdateAnalysisTables((IRPPackage) found, dry);
+		if (imageDir == null) {
+			imageDir = new File(app.activeProject().getCurrentDirectory(), AnalysisTablesPlan.PAGE_IMAGE_DIR).getPath();
+		}
+		UpdateAnalysisTables job = new UpdateAnalysisTables(app, (IRPPackage) found, dry);
 		System.out.println(dry ? "== DRY : aucune modification" : "== Modification du profil");
+		System.out.println("Images de la page Analysis Tables : " + imageDir);
 		if (!dry) app.startUndoTransaction();
 		try {
-			job.run();
+			job.run(imageDir);
 		} catch (RuntimeException e) {
 			// erreur imprevue : le compte rendu deja affiche montre ou le programme s'est arrete
 			job.log("ARRET : " + e);
@@ -92,8 +123,16 @@ public class UpdateAnalysisTables {
 		System.out.println("== Termine : " + job.errors + " erreur(s). Relancer le programme reprend la ou il s'est arrete.");
 	}
 
-	/** Toutes les tables du plan, puis la sous-requete ; une erreur sur une table n'arrete pas les autres. */
+	/** Les tables et la sous-requete, sans refaire la page. */
 	public void run() {
+		run(null);
+	}
+
+	/**
+	 * Toutes les tables du plan, la sous-requete, la vue en double, puis la page (si un dossier
+	 * d'images est donne) ; une erreur sur une table n'arrete pas les autres.
+	 */
+	public void run(String imageDir) {
 		for (TableUpdate t : AnalysisTablesPlan.TABLES) {
 			try {
 				update(t);
@@ -108,6 +147,13 @@ public class UpdateAnalysisTables {
 			log("  ERREUR sous-requete : " + e.getMessage());
 			errors++;
 		}
+		try {
+			storeDuplicateView();
+		} catch (RhapsodyRuntimeException e) {
+			log("  ERREUR vue en double : " + e.getMessage());
+			errors++;
+		}
+		if (imageDir != null) layoutPage(imageDir);
 	}
 
 	/** Ajoute une ligne au compte rendu et l'affiche aussitot. */
@@ -139,16 +185,18 @@ public class UpdateAnalysisTables {
 		if (layout == null) return;
 		rename(layout, t.newLayout());
 		rename(view, t.newView());
+		storeInPageFolder(view, layout);
 		if (t.contextPattern() != null) {
 			log("  motif : " + t.contextPattern());
 			if (!dryRun) layout.setPropertyValue(AnalysisTablesPlan.CONTEXT_PATTERN, t.contextPattern());
 		}
+		restructure(AnalysisTablesPlan.restructureOf(t.base()), layout);
 		for (Map.Entry<Integer, String> c : t.columnNames().entrySet()) {
 			log("  colonne " + c.getKey() + " renommee '" + c.getValue() + "'");
 			if (!dryRun) layout.setColumnName(c.getKey(), c.getValue());
 		}
 		for (Map.Entry<Integer, Getter> g : t.getters().entrySet()) {
-			setGetter(layout, g.getKey(), g.getValue());
+			setGetter(layout, g.getKey(), g.getValue(), t.columnNames().get(g.getKey()));
 		}
 		tile(t, view);
 	}
@@ -200,16 +248,26 @@ public class UpdateAnalysisTables {
 		return copy;
 	}
 
-	/** Remplace le getter d'une colonne apres verification de son nom. */
-	private void setGetter(IRPTableLayout layout, int index, Getter g) {
+	/**
+	 * Remplace le getter d'une colonne apres verification de son nom (nom apres renommage si le
+	 * plan renomme la colonne).
+	 */
+	private void setGetter(IRPTableLayout layout, int index, Getter g, String plannedName) {
 		String header = layout.getColumnName(index);
+		// en DRY, la colonne n'a pas ete renommee : le nom prevu par le plan tient lieu de nom actuel
+		if (dryRun && g.header().equals(plannedName)) header = plannedName;
 		if (header == null || !header.trim().equalsIgnoreCase(g.header().trim())) {
 			log("  ATTENTION colonne " + index + " = '" + header + "', attendu '" + g.header()
 					+ "' : getter non modifie");
 			return;
 		}
-		log("  getter colonne " + index + " '" + g.header() + "' (" + g.cellType() + ")");
+		log("  getter colonne " + index + " '" + g.header() + "' (" + g.cellType() + ")"
+				+ (g.convert() ? ", colonne convertie en User Defined Method" : ""));
 		if (dryRun) return;
+		if (g.convert()) {
+			layout.setColumnType(index, AnalysisTablesPlan.USER_DEFINED_METHOD);
+			layout.setColumnProperty(index, AnalysisTablesPlan.IMPLEMENTATION);
+		}
 		layout.setColumnImplementationCellType(index, g.cellType());
 		layout.setColumnImplementationImports(index, AnalysisTablesPlan.IMPORTS);
 		layout.setColumnImplementationGetterCode(index, g.code());
@@ -230,8 +288,15 @@ public class UpdateAnalysisTables {
 			}
 		}
 		if (link == null) {
-			log("  ATTENTION pas de vignette pour cette table");
-			return;
+			// table ajoutee a la page : son hyperlien est cree, il ouvre la table
+			log("  vignette creee : hyperlien '" + t.label() + "'");
+			if (dryRun) return;
+			link = (IRPHyperLink) view.addNewAggr("HyperLink", t.label());
+			if (link == null) {
+				log("  ATTENTION hyperlien non cree : la table restera sans vignette");
+				return;
+			}
+			link.setTarget(view);
 		}
 		openUpdatedTable(link, view, t.newView());
 		log("  vignette : texte '" + t.label() + "'");
@@ -256,6 +321,148 @@ public class UpdateAnalysisTables {
 		} catch (RhapsodyRuntimeException e) {
 			return null;
 		}
+	}
+
+	/**
+	 * Range la vue et son layout dans OK/Analysis Tables Page s'ils sont ailleurs (tables ajoutees
+	 * a la page : OK, OK/Other Tables, TBD).
+	 */
+	private void storeInPageFolder(IRPModelElement view, IRPModelElement layout) {
+		IRPModelElement folder = pageFolder();
+		if (folder == null) {
+			log("  ATTENTION dossier " + AnalysisTablesPlan.PAGE_FOLDER + " introuvable : table non rangee");
+			return;
+		}
+		for (IRPModelElement e : List.of(view, layout)) {
+			IRPModelElement owner = e.getOwner();
+			if (owner != null && folder.getGUID().equals(owner.getGUID())) continue;
+			log("  '" + e.getName() + "' rangee dans " + AnalysisTablesPlan.PAGE_FOLDER
+					+ (owner == null ? "" : " (etait dans " + owner.getName() + ")"));
+			if (!dryRun) e.setOwner(folder);
+		}
+	}
+
+	/** Dossier OK/Analysis Tables Page, ou null. */
+	private IRPModelElement pageFolder() {
+		IRPModelElement current = monitoring;
+		for (String part : AnalysisTablesPlan.PAGE_FOLDER.split("/")) {
+			current = current.findNestedElement(part, "Package");
+			if (current == null) return null;
+		}
+		return current;
+	}
+
+	/** Lignes definies par le motif de contexte et colonnes rattachees a un label du motif. */
+	private void restructure(Restructure r, IRPTableLayout layout) {
+		if (r == null) return;
+		if (r.clearElementTypes()) {
+			log("  types d'elements retires : le motif de contexte definit les lignes");
+			if (!dryRun) {
+				if (app == null) {
+					log("  ATTENTION types d'elements laisses (pas d'application Rhapsody)");
+				} else {
+					// collection vide : plus aucun type d'element
+					IRPCollection none = app.createNewCollection();
+					layout.setElementTypes(none);
+				}
+			}
+		}
+		for (Map.Entry<Integer, String> c : r.columnContexts().entrySet()) {
+			log("  colonne " + c.getKey() + " : contexte '" + c.getValue() + "'");
+			if (!dryRun) layout.setColumnContext(c.getKey(), c.getValue());
+		}
+	}
+
+	/**
+	 * Vue en double de Functional Decomposition (meme layout) : rangee dans NOK, sans vignette.
+	 * Elle n'est deplacee que si elle utilise bien le layout de Functional Decomposition.
+	 */
+	void storeDuplicateView() {
+		IRPModelElement duplicate = find(AnalysisTablesPlan.DUPLICATE_VIEW, Kind.VIEW);
+		if (duplicate == null) return;
+		IRPModelElement nok = monitoring.findNestedElement(MonitoringPlan.NOK, "Package");
+		IRPModelElement owner = duplicate.getOwner();
+		if (nok == null || (owner != null && nok.getGUID().equals(owner.getGUID()))) return;
+		TableUpdate fd = AnalysisTablesPlan.byBase("FunctionalDecomposition");
+		IRPTableLayout layout = OrganizeMonitoring.layoutOf((IRPTableView) duplicate);
+		String name = layout == null ? null : layout.getName();
+		if (name == null || !(name.equals(fd.oldLayout()) || name.equals(fd.newLayout()))) {
+			log("  ATTENTION vue '" + duplicate.getName() + "' laissee en place : layout inattendu (" + name + ")");
+			return;
+		}
+		log("== Vue en double '" + duplicate.getName() + "' rangee dans NOK");
+		if (!dryRun) duplicate.setOwner(nok);
+	}
+
+	// ------------------------------------------------------------------ page
+
+	/** Page Analysis Tables en matrice (dessin commun avec la page Home : ImagePage). */
+	static final ImagePage.Spec PAGE = new ImagePage.Spec(AnalysisTablesPlan.PAGE, AnalysisTablesPlan.MATRIX_X,
+			AnalysisTablesPlan.MATRIX_Y, AnalysisTablesPlan.MATRIX_W, AnalysisTablesPlan.MATRIX_H,
+			AnalysisTablesPlan.PAGE_BACKGROUND, AnalysisTablesPlan.PAGE_BACKGROUND_COMMENT, null,
+			AnalysisTablesPlan.PAGE_IMAGE_DIR);
+
+	/**
+	 * Refait la page : anciennes bandes et anciennes vignettes retirees, fond, une vignette par
+	 * table. Le lien Home de la page (hors de la matrice) n'est pas touche.
+	 */
+	void layoutPage(String imageDir) {
+		log("== Page " + AnalysisTablesPlan.PAGE);
+		IRPModelElement found = find(AnalysisTablesPlan.PAGE, Kind.DIAGRAM);
+		if (!(found instanceof IRPDiagram page)) {
+			log("  ATTENTION page introuvable : " + AnalysisTablesPlan.PAGE);
+			return;
+		}
+		if (app == null) {
+			log("  ATTENTION page non refaite (pas d'application Rhapsody)");
+			return;
+		}
+		List<ImagePage.Tile> tiles = new ArrayList<>();
+		for (PageTile t : AnalysisTablesPlan.PAGE_TILES) {
+			tiles.add(new ImagePage.Tile(t.label(), t.image(), t.x(), t.y(), t.w(), t.h()));
+		}
+		new ImagePage(app, monitoring, dryRun, new ImagePage.Report() {
+			@Override
+			public void log(String line) {
+				UpdateAnalysisTables.this.log(line);
+			}
+
+			@Override
+			public void error() {
+				errors++;
+			}
+		}).layout(page, PAGE, tiles, imageDir, tableLinkGuids(), this::tableLink);
+	}
+
+	/** Vue d'une table, sous son nouveau nom ou, avant mise a jour (DRY), sous l'ancien. */
+	private IRPModelElement viewOf(TableUpdate t) {
+		IRPModelElement view = find(t.newView(), Kind.VIEW);
+		return view != null ? view : find(t.oldView(), Kind.VIEW);
+	}
+
+	/** Hyperlien de la table d'une vignette, d'apres son libelle ; null s'il n'existe pas encore. */
+	private IRPHyperLink tableLink(String label) {
+		TableUpdate t = AnalysisTablesPlan.byLabel(label);
+		IRPModelElement view = t == null ? null : viewOf(t);
+		return view == null ? null : OrganizeMonitoring.hyperLinkOf(view);
+	}
+
+	/**
+	 * GUID des hyperliens des tables de la page : leurs dessins sont les anciennes vignettes. La
+	 * vignette Logical ICD de l'ancien profil (sous LogicalICDView) en fait partie tant qu'elle
+	 * n'a pas ete reprise (DRY).
+	 */
+	private Set<String> tableLinkGuids() {
+		Set<String> guids = new HashSet<>();
+		for (TableUpdate t : AnalysisTablesPlan.TABLES) {
+			IRPModelElement view = viewOf(t);
+			IRPHyperLink link = view == null ? null : OrganizeMonitoring.hyperLinkOf(view);
+			if (link != null) guids.add(link.getGUID());
+		}
+		IRPModelElement old = find(OLD_LOGICAL_ICD_TILE_VIEW, Kind.VIEW);
+		IRPHyperLink oldLink = old == null ? null : OrganizeMonitoring.hyperLinkOf(old);
+		if (oldLink != null) guids.add(oldLink.getGUID());
+		return guids;
 	}
 
 	/** Sous-requete des fonctions : renommee, motif SafranML v2. */
